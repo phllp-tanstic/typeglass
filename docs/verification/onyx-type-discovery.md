@@ -1,0 +1,163 @@
+# Onyx type discovery before evaluation
+
+**PASS with on-chain package metadata.** Starting from the Tavern Tab realm path and function name `GetTab`, Typeglass can discover the declared return type and fetch its schema from Onyx. The procedure used only status, signature, documentation, type, and source queries. It required no function arguments, sample object, wallet, or author repository.
+
+## Network and observations
+
+The official RPC `https://rpc.onyx.testnets.gno.land:443` reported the expected chain ID `onyx-1` at height `1650808`. The tested replay used PowerShell 7.6.10 (`pwsh`) on Windows. [Official Gno network documentation](https://docs.gno.land/resources/gnoland-networks/)
+
+```json
+{"observedUtc":"2026-12-05T20:49:54.1555825Z","http":200,"chainId":"onyx-1","height":"1650808","blockTimeUtc":"2026-12-05T20:49:49.171935609Z"}
+```
+
+The two package-specific inputs were `gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab` and `GetTab`. All ABCI requests used JSON-RPC `abci_query` with a UTF-8, base64-encoded `data` argument. The helper checked HTTP success, the top-level JSON-RPC error, and `result.response.ResponseBase.Error` before decoding the returned data. [Official JSON-RPC documentation](https://docs.gno.land/resources/rpc-endpoints/)
+
+## Discovery
+
+**1. Read the public signature with `vm/qfuncs`.** The entry at `2026-12-05T20:49:54.8323857Z` supplies the function name, one parameter named `tabID` of type `int64`, and one result slot named `.res.0`. Its result `Type` supplies the structural form with ordered field names and field types, including package-qualified slice element names. This entry has no declared name or type ID for the root result.
+
+```json
+{"FuncName":"GetTab","Params":[{"Name":"tabID","Type":"int64","Value":""}],"Results":[{"Name":".res.0","Type":"struct{ID int64; Name string; Owner .uverse.address; Closed bool; Members []gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Member; Expenses []gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Expense; Settled []gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Settlement; NextExpID int64}","Value":""}]}
+```
+
+**2. Find the declared result and its owner with `vm/qdoc`.** Request package documentation for the same realm path and select the function entry by name. At `2026-12-05T20:49:55.8111727Z` the function entry preserved the result spelling in both `signature` and `results[0].type`. The top-level `package_path` matched the input realm path. A matching entry in the same metadata's `types` list confirmed that `Tab` is a locally declared struct with `alias: false`. [Official signature and package documentation queries](https://docs.gno.land/users/interact-with-gnokey/)
+
+```json
+{"type":"","name":"GetTab","crossing":false,"signature":"func GetTab(tabID int64) Tab","doc":"","params":[{"name":"tabID","type":"int64","doc":""}],"results":[{"name":"","type":"Tab","doc":""}],"file":"taverntab.gno","line":"581"}
+```
+
+**3. Derive and verify the root type ID with `vm/qtype_json`.** The official example `gno.land/p/demo/avl.Node` uses the full owning package path, a dot, and the declared type name. The owner here came from `qdoc.package_path`, and the type name came from `qdoc.funcs[].results[0].type` and the matching local `qdoc.types` entry. The candidate was `gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Tab`. At `2026-12-05T20:49:56.6058897Z`, Onyx returned the same ID, a `/gno.DeclaredType` named `Tab` with that package path, and a `/gno.StructType` base with eight named fields. This is the PowerShell projection of the root reply. [Official TypeID query example](https://docs.gno.land/builders/query-state-api/#vmqtype_json)
+
+```json
+{"typeid":"gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Tab","typeTag":"/gno.DeclaredType","PkgPath":"gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab","Name":"Tab","baseTag":"/gno.StructType","fieldNames":["ID","Name","Owner","Closed","Members","Expenses","Settled","NextExpID"]}
+```
+
+**4. Follow one nested named type.** The first slice of a declared element in the root schema was `Members`. Its `Type.Elt.PkgPath` and `Type.Elt.Name` yielded `gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Member`. A separate `vm/qtype_json` request at `2026-12-05T20:49:57.7904210Z` returned the following decoded wire payload. It identifies the `Addr` and `Name` fields, with `Addr` declared as `address` and both backed by Gno's string primitive (`16`).
+
+```json
+{"typeid":"gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab.Member","type":{"@type":"/gno.DeclaredType","PkgPath":"gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab","Name":"Member","Base":{"@type":"/gno.StructType","Fields":[{"Name":"Addr","Type":{"@type":"/gno.DeclaredType","PkgPath":".uverse","Name":"address","Base":{"@type":"/gno.PrimitiveType","value":"16"}}},{"Name":"Name","Type":{"@type":"/gno.PrimitiveType","value":"16"}}]}}}
+```
+
+**5. Cross-check the source.** At `2026-12-05T20:49:58.6918847Z` the live `vm/qfile` response for the filename obtained from `qdoc` contained `func GetTab(tabID int64) Tab {` and `type Tab struct {`. After the live sequence completed, an independent lookup of the author's public source agreed on the function declaration and the two named structs. The repository was unnecessary for discovery. [Author's source](https://github.com/koomboecha/gnome-tavern-tab/blob/main/realm/taverntab.gno)
+
+## Reproduce in PowerShell on Windows
+
+Run this block in PowerShell 7. It was tested as written with only the realm path and function name as package-specific inputs. The script intentionally checks for the one-result, locally declared struct pattern exercised here.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$rpc = 'https://rpc.onyx.testnets.gno.land:443'
+$realm = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'
+$functionName = 'GetTab'
+
+$statusHttp = Invoke-WebRequest -Uri "$rpc/status" -TimeoutSec 20
+$status = $statusHttp.Content | ConvertFrom-Json
+if ($statusHttp.StatusCode -ne 200 -or $status.error -or $status.result.node_info.network -cne 'onyx-1') {
+  throw $statusHttp.Content
+}
+[ordered]@{
+  observedUtc = [DateTime]::UtcNow.ToString('o')
+  http = [int]$statusHttp.StatusCode
+  chainId = $status.result.node_info.network
+  height = $status.result.sync_info.latest_block_height
+  blockTimeUtc = $status.result.sync_info.latest_block_time
+} | ConvertTo-Json -Compress
+
+function Invoke-GnoDiscovery ([string]$path, [string]$data) {
+  $request = @{
+    jsonrpc = '2.0'
+    id = 'typeglass-discovery'
+    method = 'abci_query'
+    params = @{
+      path = $path
+      data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($data))
+    }
+  } | ConvertTo-Json -Depth 5 -Compress
+  $http = Invoke-WebRequest -Uri "$rpc/" -Method Post -ContentType 'application/json' -Body $request -TimeoutSec 20 -SkipHttpErrorCheck
+  if ($http.StatusCode -ne 200) { throw "HTTP $($http.StatusCode) $($http.Content)" }
+  $body = $http.Content | ConvertFrom-Json
+  $abci = $body.result.response.ResponseBase
+  if ($body.error -or -not $abci -or $null -ne $abci.Error -or [string]::IsNullOrEmpty($abci.Data)) {
+    throw "HTTP $($http.StatusCode) $($http.Content)"
+  }
+  [pscustomobject]@{
+    observedUtc = [DateTime]::UtcNow.ToString('o')
+    text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($abci.Data))
+  }
+}
+
+$signatures = Invoke-GnoDiscovery 'vm/qfuncs' $realm
+$signatures.observedUtc
+$signature = @($signatures.text | ConvertFrom-Json | Where-Object FuncName -CEQ $functionName)
+if ($signature.Count -ne 1) { throw "Expected exactly one signature for $functionName" }
+$signature[0] | ConvertTo-Json -Depth 8 -Compress
+
+$doc = Invoke-GnoDiscovery 'vm/qdoc' $realm
+$doc.observedUtc
+$pkg = $doc.text | ConvertFrom-Json
+$decl = @($pkg.funcs | Where-Object name -CEQ $functionName)
+if ($pkg.package_path -cne $realm -or
+    $decl.Count -ne 1 -or @($decl[0].results).Count -ne 1) {
+  throw 'Expected one declaration with one result in the requested package'
+}
+$decl = $decl[0]
+$decl | ConvertTo-Json -Depth 8 -Compress
+$resultName = $decl.results[0].type
+$localType = @($pkg.types | Where-Object name -CEQ $resultName)
+if ($resultName -cnotmatch '^[A-Za-z_][A-Za-z_0-9]*$' -or
+    $localType.Count -ne 1 -or $localType[0].alias -ne $false -or
+    $localType[0].kind -cne 'struct') {
+  throw 'Expected a locally declared named struct result'
+}
+
+$rootId = "$($pkg.package_path).$($localType[0].name)"
+$rootReply = Invoke-GnoDiscovery 'vm/qtype_json' $rootId
+$rootReply.observedUtc
+$root = $rootReply.text | ConvertFrom-Json
+if ($root.typeid -cne $rootId -or $root.type.'@type' -cne '/gno.DeclaredType' -or
+    $root.type.PkgPath -cne $pkg.package_path -or $root.type.Name -cne $resultName -or
+    $root.type.Base.'@type' -cne '/gno.StructType') {
+  throw 'Unexpected root type'
+}
+[ordered]@{
+  typeid = $root.typeid
+  typeTag = $root.type.'@type'
+  PkgPath = $root.type.PkgPath
+  Name = $root.type.Name
+  baseTag = $root.type.Base.'@type'
+  fieldNames = @($root.type.Base.Fields.Name)
+} | ConvertTo-Json -Depth 6 -Compress
+
+$nestedField = $root.type.Base.Fields | Where-Object {
+  $_.Type.'@type' -ceq '/gno.SliceType' -and $_.Type.Elt.'@type' -ceq '/gno.DeclaredType'
+} | Select-Object -First 1
+if (-not $nestedField) { throw 'Expected a slice with a declared element type' }
+$nestedField | ConvertTo-Json -Depth 20 -Compress
+$nestedId = "$($nestedField.Type.Elt.PkgPath).$($nestedField.Type.Elt.Name)"
+$nestedReply = Invoke-GnoDiscovery 'vm/qtype_json' $nestedId
+$nestedReply.observedUtc
+$nested = $nestedReply.text | ConvertFrom-Json
+if ($nested.typeid -cne $nestedId -or
+    $nested.type.'@type' -cne '/gno.DeclaredType' -or
+    $nested.type.PkgPath -cne $nestedField.Type.Elt.PkgPath -or
+    $nested.type.Name -cne $nestedField.Type.Elt.Name) {
+  throw 'Unexpected nested type'
+}
+$nestedReply.text
+
+# Cross-check the declaration against deployed source using the filename from qdoc.
+$source = Invoke-GnoDiscovery 'vm/qfile' "$realm/$($decl.file)"
+$source.observedUtc
+$declarationPattern = '^' + [regex]::Escape($decl.signature) + '\s*\{'
+$localTypePattern = '^type\s+' + [regex]::Escape($resultName) + '\s+struct\b'
+$deployedLines = $source.text -split '\r?\n'
+$functionLine = $deployedLines | Select-String -CaseSensitive -Pattern $declarationPattern
+if (-not $functionLine) { throw 'Function declaration missing from deployed source' }
+$functionLine
+$deployedLines | Select-String -CaseSensitive -Pattern $localTypePattern
+$PSVersionTable.PSVersion.ToString()
+```
+
+## Implication for Typeglass
+
+Use `qfuncs` to discover the callable signature, `qdoc` to recover the declared result's identity, and `qtype_json` to obtain the schema before generating the client. This is enough to emit a named TypeScript `Tab` return type for `GetTab` without invoking the realm function. The flattened `qfuncs` result can provide the outer shape for an anonymous structural return, with separate resolution still needed for the nested named definitions. An imported result would require resolving its source package qualifier to the actual import path before assembling the type ID. Imported results, aliases, pointers, multiple results, and coverage across other deployments remain untested by this replay.
