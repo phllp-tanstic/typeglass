@@ -5,7 +5,7 @@ Assessment completed **December 7, 2026 (Africa/Lagos)**. Gate criteria and scop
 | Gate | Outcome |
 | --- | --- |
 | G0-16 · Environment | **PARTIAL.** Windows tools, clean-clone Gno test and lint, and the clean TypeScript workflow replay passed. A green GitHub-hosted CI run is pending an authorized push. |
-| G0-17 · Release destinations | **OPEN.** Public GitHub is verified, MIT is in the local tree, and Vercel is selected for Interact. npm account and scope access and Vercel repository access are unverified. |
+| G0-17 · Release destinations | **OPEN.** Public GitHub is verified and MIT is in the local tree. The owner confirmed Vercel access for Interact. npm authenticated as `phllp`, and `@phllp/typeglass` is a candidate. The final npm destination and access to `@phllp-tanstic` remain open. |
 | G0-18 · Schedule | **OWNER CONFIRMED.** The owner confirmed availability and is managing the schedule. The backward plan and blueprint cut order remain the planning record. |
 
 **G0 stays open.** The blueprint requires all critical checks to pass and every gate item to have a recorded pass or fallback, with no unresolved failures. This check establishes the current environment and release gaps. It records no new fallback.
@@ -43,7 +43,7 @@ $bin = Join-Path $root 'gno-v1.8.1-rc.1-bin'
 $clone = Join-Path $env:TEMP ('typeglass-readiness-' + [guid]::NewGuid())
 git clone --local --no-hardlinks --quiet (Get-Location).Path $clone
 if ($LASTEXITCODE) { throw 'Local clone failed' }
-git -C $clone checkout --detach --quiet 0101eee
+git -C $clone checkout --detach --quiet 060e7ac28995421cd5cd4530df9a033ef0a173b8
 if ($LASTEXITCODE) { throw 'Baseline checkout failed' }
 git -C $clone status --short --branch
 $env:GNOROOT = Join-Path $root 'gno-v1.8.1-rc.1'
@@ -61,7 +61,7 @@ The browser smoke used Node with `require("playwright-core")` from the spike dir
 
 ### Pinned workspace replay
 
-On December 7, 2026, a fresh Windows PowerShell clone of setup commit `2df4c3437b30d71c6cfa566393ac84f82f6b337b` passed the workflow commands on Node `24.16.0` and pnpm `12.5.1`. The workspace pins TypeScript `5.9.3`, ESLint `10.16.0`, typescript-eslint `8.74.0`, Prettier `3.8.1`, and Vitest `4.1.0`. The private core package and its test exercise setup only.
+On December 7, 2026, a fresh Windows PowerShell clone of the original setup commit `2df4c34` passed the workflow commands on Node `24.16.0` and pnpm `12.5.1`. The replay below uses the corresponding setup commit in the publication history. The workspace pins TypeScript `5.9.3`, ESLint `10.16.0`, typescript-eslint `8.74.0`, Prettier `3.8.1`, and Vitest `4.1.0`. The private core package and its test exercise setup only.
 
 | Command | Exit | Evidence |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ $scratch = Join-Path $env:TEMP ('typeglass-g0-16-' + [guid]::NewGuid())
 $clone = Join-Path $scratch 'checkout'
 git clone --local --no-hardlinks --quiet (Get-Location).Path $clone
 if ($LASTEXITCODE) { throw 'Local clone failed' }
-git -C $clone checkout --detach --quiet 2df4c3437b30d71c6cfa566393ac84f82f6b337b
+git -C $clone checkout --detach --quiet 6b375b57c020de99cd3efee6dd8e0e263e630613
 if ($LASTEXITCODE) { throw 'Checkout failed' }
 Set-Location -LiteralPath $clone
 git rev-parse HEAD
@@ -112,8 +112,8 @@ The [TypeScript workflow](../../.github/workflows/typescript.yml) is committed l
 | Destination | Evidence and owner action |
 | --- | --- |
 | GitHub | Public `phllp-tanstic/typeglass` matches the local remote. The public API reports `private: false` and public `main` at `dc090acb15f1a6c755afa9d4aa2609773ed735e7`. Release commits require a later authorized push and a public checkout check. [Repository](https://github.com/phllp-tanstic/typeglass) · [Public API](https://api.github.com/repos/phllp-tanstic/typeglass) |
-| npm | On December 7, `npm.cmd whoami --registry https://registry.npmjs.org/` exited 1 with `ENEEDAUTH`. An authenticated username, control of `@phllp-tanstic`, and access to a personal fallback scope could not be established. The earlier 404 results for `typeglass`, `@phllp-tanstic/typeglass`, and `@typeglass/react` describe package records. The owner needs to sign in. If the authenticated account lacks access to `@phllp-tanstic`, verify the account's matching personal scope and check the candidate package name before recommending it. [CLI registry lookup](https://registry.npmjs.org/typeglass) · [Scoped lookup](https://registry.npmjs.org/@phllp-tanstic%2ftypeglass) · [React registry lookup](https://registry.npmjs.org/@typeglass%2freact) · [npm scope rules](https://docs.npmjs.com/about-scopes/) |
-| Interact hosting | The owner selected **Vercel** for Interact. On December 7, Vercel CLI `56.5.0` returned an invalid-token error from `vercel.cmd whoami` and exited 1. The team-list command prompted for sign-in and was stopped. Browser access to a possible signed-in session was unavailable. The intended Vercel team and the visibility of `phllp-tanstic/typeglass` in its repository picker remain unverified. The owner needs to sign in to the intended Vercel account and check the picker. If prompted, the GitHub repository owner will need to approve the Vercel GitHub App's access to that repository. [Vercel GitHub import permissions](https://vercel.com/docs/git/vercel-for-github) |
+| npm | The owner confirmed username `phllp`, and `npm.cmd whoami --registry https://registry.npmjs.org/` returned `phllp` with exit 0. npm assigns each account its matching personal scope. A read-only registry lookup for `@phllp/typeglass` returned HTTP 404 with `Not found`. It is a candidate under the authenticated account's personal scope. The package-access list query for `phllp` succeeded, and a query for the `phllp` role in the `phllp-tanstic` organization returned `E404`. Control of `@phllp-tanstic` remains unverified. Package publishing remains untested. [Personal candidate lookup](https://registry.npmjs.org/@phllp%2ftypeglass) · [npm scope rules](https://docs.npmjs.com/about-scopes/) |
+| Interact hosting | The owner selected **Vercel** and confirmed access for Interact. This is owner-confirmed evidence. The previous CLI check rejected its saved credential. Repository import and deployment were outside this check. [Vercel GitHub import permissions](https://vercel.com/docs/git/vercel-for-github) |
 | License | **MIT** is selected and the standard text is in the [root LICENSE](../../LICENSE), with owner-approved attribution `Copyright (c) 2026 phllp-tanstic`. GitHub license detection awaits an authorized push. [MIT text](https://spdx.org/licenses/MIT.html) |
 
 Typeglass remains the approved name. The exact-name software collision, incomplete trademark coverage, and unverified npm scope remain in the naming record. [Naming decision](hackathon-and-name-checks.md)
@@ -140,6 +140,6 @@ The critical path is workspace and CI → live schema and code generation → Re
 ## Remaining decisions and evidence limits
 
 - Run the TypeScript workflow on GitHub after an authorized push and record its result.
-- Confirm the authenticated npm username and scope access. Check repository visibility in the intended Vercel team and obtain GitHub App approval if the picker requires it.
+- Select the final npm destination. Verify access to `@phllp-tanstic` if that scope is selected.
 - Review the authenticated DoraHacks form. Exact fields, validation, and video limits remain unverified. [Public submission requirements](hackathon-and-name-checks.md)
 - Carry forward the authorization evidence at its tested scope. G0-9 passed locally for caller and payable checks and preserved application state after rejection. Live rejection and bank-balance rollback remain unverified. G0-10 verified address-based ownership with a live read and registry publish/update with local tests. Live two-account registry enforcement remains pending. The existing live precision realm and Adena deposit establish their specific checks. [Caller and payable evidence](gno-caller-and-payable-checks.md) · [Namespace ownership](gno-namespace-ownership.md) · [Precision realm](first-realm-onyx.md) · [Adena receipt](onyx-adena-deposit.md)
