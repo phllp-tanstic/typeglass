@@ -1,0 +1,36 @@
+name: TypeScript CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: |
+          $packageManager = node -p "require('./package.json').packageManager"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $prefix = Join-Path $env:RUNNER_TEMP "typeglass-pnpm"
+          npm.cmd install --global --prefix $prefix $packageManager
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $prefix -Encoding utf8
+      - run: pnpm.cmd install --frozen-lockfile
+      - run: pnpm.cmd lint
+      - run: pnpm.cmd typecheck
+      - run: pnpm.cmd test
+      - run: pnpm.cmd build
