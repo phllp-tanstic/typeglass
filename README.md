@@ -187,8 +187,10 @@ compiled consumer passed on a rerun from the same fresh project.
 The tested Onyx VM endpoints can return current data for a historical height.
 Structured reads operate at the application tip and accept a result only when
 the committed height and app hash match before and after traversal. The core
-retries if a commit advances and reports `unstable-height` if all attempts cross
-a commit. [Onyx height verification](docs/verification/onyx-second-realm.md#generated-client-at-a-stable-onyx-commit)
+retries only commit mismatches, with at most 12 attempts in a total of 45
+seconds. Every attempt starts a new evaluation and fetches its own object data
+with up to four independent lookups in flight. Exhausted recovery surfaces
+`unstable-height`. Other read errors surface immediately. [Onyx height verification](docs/verification/onyx-second-realm.md#generated-client-at-a-stable-onyx-commit)
 
 ## Read from React
 
@@ -248,15 +250,21 @@ if ($LASTEXITCODE) { throw 'Browser verification failed' }
 
 The script generates the Tavern Tab client, compiles the app in strict mode,
 and checks that TypeScript reports `TS2345` for
-`useRealmRead(client.GetTab, 1)`. It introduces a commit-hash mismatch in
-the first browser read to exercise the core's `unstable-height` error. Clicking
-**Refetch** clears that test condition and runs the read against live Onyx.
+`useRealmRead(client.GetTab, 1)`. It counts evaluation requests from the
+browser and waits for the hook to settle without clicking **Refetch**. Pass
+`--force-first-change` after `$playwright` to alter the first closing
+app-hash reply and verify automatic recovery with live data.
 
-On December 7, 2026, Edge `158.0.4370.61` connected directly from
-`http://127.0.0.1:62773` to the official Onyx RPC. The browser allowed the
-cross-origin requests. The fifth manual refetch succeeded after live
-commits interrupted earlier attempts. The rendered tab ID retained the type
-`bigint`, and the browser displayed these records.
+On December 7, 2026, Edge `158.0.4370.61` connected directly to Onyx from
+`http://127.0.0.1:51904`. The generated `GetTab(1n)` and React hook rendered
+the verified tab and both member records on the first evaluation attempt,
+with zero manual refetches. With `--force-first-change`, the tab rendered
+after three evaluation attempts, also with zero manual refetches.
+
+In the earlier manual-refetch replay on December 7, 2026, Edge
+`158.0.4370.61` connected directly from `http://127.0.0.1:62773` to Onyx.
+The fifth manual refetch succeeded after several commit changes. The rendered
+tab ID retained the type `bigint`, and the browser displayed these records.
 
 ```text
 Gnome Tavern Demo

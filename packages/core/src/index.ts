@@ -51,6 +51,9 @@ export interface ScalarResultSchema {
 
 export type ResultSchema = NamedResultSchema | ScalarResultSchema;
 
+const structuredReadAttempts = 12;
+const structuredReadBudgetMs = 45_000;
+
 export interface OnyxClientOptions {
   /** Deadline for receiving the response body, in milliseconds. Defaults to 20,000. */
   readonly timeoutMs?: number;
@@ -203,45 +206,90 @@ export class OnyxClient {
     expression: string,
     schema: NamedResultSchema,
   ): Promise<StructuredRead> {
-    // Onyx may serve current VM state for an older requested height.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const before = await this.#committedState();
-      const read = async () => {
-        const payload = await this.#query(
-          "vm/qeval_json",
-          expression,
-          before.height,
-        );
-        return decodeStructured(payload, schema, (id) =>
-          this.#query("vm/qobject_json", id, before.height),
-        );
-      };
-      const outcome = await read().then(
-        (value) => ({ value }),
-        (error: unknown) => ({ error }),
-      );
-      if (
-        "error" in outcome &&
-        (!(outcome.error instanceof OnyxError) ||
-          (outcome.error.kind !== "abci" &&
-            outcome.error.kind !== "malformed-value"))
-      ) {
-        throw outcome.error;
-      }
-      const after = await this.#committedState();
-      if (before.height === after.height && before.hash === after.hash) {
-        if ("error" in outcome) throw outcome.error;
-        return { height: BigInt(before.height), value: outcome.value };
-      }
-    }
-    throw new OnyxError(
-      "unstable-height",
-      "Application commit changed during all three structured read attempts",
+    const controller = new AbortController();
+    const budgetError = new OnyxError(
+      "timeout",
+      "Structured read exceeded its 45-second time budget",
     );
+    const deadline = performance.now() + structuredReadBudgetMs;
+    const timer = setTimeout(
+      () => controller.abort(budgetError),
+      structuredReadBudgetMs,
+    );
+    let lastUnstableHeight: OnyxError | undefined;
+    try {
+      for (let attempt = 1; ; attempt++) {
+        if (performance.now() >= deadline) throw budgetError;
+        try {
+          const result = await this.#structuredAttempt(
+            expression,
+            schema,
+            controller.signal,
+          );
+          if (performance.now() >= deadline) throw budgetError;
+          return result;
+        } catch (error) {
+          if (
+            !(error instanceof OnyxError) ||
+            error.kind !== "unstable-height"
+          ) {
+            throw error;
+          }
+          lastUnstableHeight = error;
+          if (attempt === structuredReadAttempts) throw error;
+        }
+      }
+    } catch (error) {
+      if (error === budgetError && lastUnstableHeight) throw lastUnstableHeight;
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
-  async #committedState(): Promise<{ height: string; hash: string }> {
-    const { response } = await this.#request("abci_info", "abci_info", {});
+  async #structuredAttempt(
+    expression: string,
+    schema: NamedResultSchema,
+    signal: AbortSignal,
+  ): Promise<StructuredRead> {
+    // Onyx may serve current VM state for an older requested height.
+    const before = await this.#committedState(signal);
+    const payload = await this.#query(
+      "vm/qeval_json",
+      expression,
+      before.height,
+      signal,
+    );
+    const traversal = new AbortController();
+    const traversalSignal = AbortSignal.any([signal, traversal.signal]);
+    let value: StructuredRead["value"];
+    try {
+      value = await decodeStructured(payload, schema, (id) =>
+        this.#query("vm/qobject_json", id, before.height, traversalSignal),
+      );
+    } finally {
+      // A failed branch may leave sibling lookups outstanding.
+      traversal.abort();
+    }
+    const after = await this.#committedState(signal);
+    if (before.height !== after.height || before.hash !== after.hash) {
+      throw new OnyxError(
+        "unstable-height",
+        "Application commit changed during structured read",
+      );
+    }
+    return { height: BigInt(before.height), value };
+  }
+
+  async #committedState(
+    signal: AbortSignal,
+  ): Promise<{ height: string; hash: string }> {
+    const { response } = await this.#request(
+      "abci_info",
+      "abci_info",
+      {},
+      signal,
+    );
     const { LastBlockHeight: height, LastBlockAppHash: hash } = response;
     if (
       typeof height !== "string" ||
@@ -267,6 +315,7 @@ export class OnyxClient {
       | "vm/qobject_json",
     input: string,
     height?: string,
+    signal?: AbortSignal,
   ): Promise<unknown> {
     let binaryInput = "";
     for (const byte of new TextEncoder().encode(input)) {
@@ -274,7 +323,12 @@ export class OnyxClient {
     }
     const params: Record<string, string> = { path, data: btoa(binaryInput) };
     if (height !== undefined) params.height = height;
-    const { response, abci } = await this.#request("abci_query", path, params);
+    const { response, abci } = await this.#request(
+      "abci_query",
+      path,
+      params,
+      signal,
+    );
     // A zero height is unreported. The surrounding app commit checks establish consistency.
     if (
       height !== undefined &&
@@ -309,6 +363,7 @@ export class OnyxClient {
     method: "abci_query" | "abci_info",
     path: string,
     params: Record<string, string>,
+    budget?: AbortSignal,
   ) {
     const id = "typeglass";
     const body = JSON.stringify({
@@ -318,7 +373,11 @@ export class OnyxClient {
       params,
     });
 
-    const signal = AbortSignal.timeout(this.#timeoutMs);
+    const requestTimeout = AbortSignal.timeout(this.#timeoutMs);
+    const signal = budget
+      ? AbortSignal.any([budget, requestTimeout])
+      : requestTimeout;
+    budget?.throwIfAborted();
     let responseText: string;
     try {
       const response = await fetch(this.#rpcUrl, {
@@ -331,8 +390,11 @@ export class OnyxClient {
         throw new OnyxError("http", `${path}: HTTP ${response.status}`);
       }
       responseText = await response.text();
+      budget?.throwIfAborted();
     } catch (cause) {
       if (cause instanceof OnyxError) throw cause;
+      if (budget?.aborted && signal.reason === budget.reason)
+        throw budget.reason;
       if (signal.aborted) {
         throw new OnyxError(
           "timeout",
