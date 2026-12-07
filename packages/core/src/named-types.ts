@@ -45,8 +45,8 @@ type TypeIdentity = Omit<NamedTypeSchema, "base">;
 const maxNamedTypes = 32;
 const maxSchemaDepth = 32;
 const maxSchemaNodes = 4096;
-const identifier = /^[\p{L}_][\p{L}\p{Nd}_]*$/u;
-const packagePathPattern =
+export const gnoIdentifier = /^[\p{L}_][\p{L}\p{Nd}_]*$/u;
+export const packagePathPattern =
   /^(?:\.uverse|[a-zA-Z0-9_-]+(?:[./][a-zA-Z0-9_-]+)*)$/;
 
 export async function resolveNamedResult(
@@ -165,7 +165,7 @@ export async function resolveNamedResult(
           kind: "struct",
           fields: fields.map((field) => {
             const name = readString(field.Name, "qtype_json field name");
-            if (!identifier.test(name)) invalid("qtype_json field name");
+            if (!gnoIdentifier.test(name)) invalid("qtype_json field name");
             return { name, type: readType(field.Type, depth + 1) };
           }),
         };
@@ -241,7 +241,7 @@ export async function resolveNamedResult(
 function readIdentity(owner: unknown, label: unknown): TypeIdentity {
   const packagePath = readString(owner, "declared package path");
   const name = readString(label, "declared type name");
-  if (!packagePathPattern.test(packagePath) || !identifier.test(name)) {
+  if (!packagePathPattern.test(packagePath) || !gnoIdentifier.test(name)) {
     invalid("declared type identity");
   }
   return { typeId: packagePath + "." + name, packagePath, name };

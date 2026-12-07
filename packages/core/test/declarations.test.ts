@@ -1,11 +1,29 @@
 import ts from "typescript";
 import { expect, test } from "vitest";
 import {
+  emitTypeScriptClient,
   emitTypeScriptDeclarations,
   type NamedResultSchema,
   type NamedTypeSchema,
   type TypeSchema,
 } from "../src/index.js";
+
+test("emits a validated async binding and rejects invalid Gno targets", () => {
+  const record = definition("demo.Row", "Row", { ID: bigint });
+  const input = schema(record, []);
+  const { source } = emitTypeScriptClient(input);
+  expect(source).toContain("async Read(id: bigint): Promise<Row>");
+  expect(source).toContain(
+    'const expression = "demo.Read(" + [encodeInt64Argument(id)]',
+  );
+  expect(source).toContain("await rpc.qevalStructured(expression, schema)");
+  expect(() =>
+    emitTypeScriptClient({
+      ...input,
+      signature: { ...input.signature, name: "Read());" },
+    }),
+  ).toThrow(/Invalid Gno client function/);
+});
 
 const bigint: TypeSchema = { kind: "primitive", code: "1024" };
 const string: TypeSchema = { kind: "primitive", code: "16" };

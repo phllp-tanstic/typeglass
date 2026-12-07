@@ -7,6 +7,8 @@ export type OnyxErrorKind =
   | "invalid-response"
   | "malformed-value"
   | "unsupported-value"
+  | "unstable-height"
+  | "value-limit"
   | "unresolved-type"
   | "unsupported-type"
   | "schema-limit";

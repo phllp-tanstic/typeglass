@@ -1,8 +1,16 @@
 import { OnyxError } from "./errors.js";
 import { resolveNamedResult, type NamedResultSchema } from "./named-types.js";
+import { decodeStructured, type StructuredRead } from "./structured.js";
+import { decodeBase64, isRecord, readInlineString, readInt64 } from "./wire.js";
 
 export { OnyxError, type OnyxErrorKind } from "./errors.js";
 export {
+  encodeInt64Argument,
+  type StructuredRead,
+  type StructuredValue,
+} from "./structured.js";
+export {
+  emitTypeScriptClient,
   emitTypeScriptDeclarations,
   type DeclarationDiagnostic,
   type TypeScriptDeclarations,
@@ -106,20 +114,124 @@ export class OnyxClient {
     return payload.results.map(decodeScalar);
   }
 
+  /** Read a named result within one observed application commit. */
+  async qevalStructured(
+    expression: string,
+    schema: NamedResultSchema,
+  ): Promise<StructuredRead> {
+    // Onyx may serve current VM state for an older requested height.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = await this.#committedState();
+      const read = async () => {
+        const payload = await this.#query(
+          "vm/qeval_json",
+          expression,
+          before.height,
+        );
+        return decodeStructured(payload, schema, (id) =>
+          this.#query("vm/qobject_json", id, before.height),
+        );
+      };
+      const outcome = await read().then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      if (
+        "error" in outcome &&
+        (!(outcome.error instanceof OnyxError) ||
+          (outcome.error.kind !== "abci" &&
+            outcome.error.kind !== "malformed-value"))
+      ) {
+        throw outcome.error;
+      }
+      const after = await this.#committedState();
+      if (before.height === after.height && before.hash === after.hash) {
+        if ("error" in outcome) throw outcome.error;
+        return { height: BigInt(before.height), value: outcome.value };
+      }
+    }
+    throw new OnyxError(
+      "unstable-height",
+      "Application commit changed during all three structured read attempts",
+    );
+  }
+
+  async #committedState(): Promise<{ height: string; hash: string }> {
+    const { response } = await this.#request("abci_info", "abci_info", {});
+    const { LastBlockHeight: height, LastBlockAppHash: hash } = response;
+    if (
+      typeof height !== "string" ||
+      !/^[1-9]\d{0,18}$/.test(height) ||
+      BigInt(height) > 9223372036854775807n ||
+      typeof hash !== "string" ||
+      !hash
+    ) {
+      throw new OnyxError(
+        "invalid-response",
+        "Missing or invalid ABCI committed height or app hash",
+      );
+    }
+    return { height, hash };
+  }
+
   async #query(
-    path: "vm/qfuncs" | "vm/qeval_json" | "vm/qdoc" | "vm/qtype_json",
+    path:
+      | "vm/qfuncs"
+      | "vm/qeval_json"
+      | "vm/qdoc"
+      | "vm/qtype_json"
+      | "vm/qobject_json",
     input: string,
+    height?: string,
   ): Promise<unknown> {
-    const id = "typeglass";
     let binaryInput = "";
     for (const byte of new TextEncoder().encode(input)) {
       binaryInput += String.fromCharCode(byte);
     }
+    const params: Record<string, string> = { path, data: btoa(binaryInput) };
+    if (height !== undefined) params.height = height;
+    const { response, abci } = await this.#request("abci_query", path, params);
+    // A zero height is unreported. The surrounding app commit checks establish consistency.
+    if (
+      height !== undefined &&
+      response.Height !== height &&
+      response.Height !== "0"
+    ) {
+      throw new OnyxError(
+        "invalid-response",
+        path + ": response height does not match requested height " + height,
+      );
+    }
+    if (typeof abci.Data !== "string" || !abci.Data) {
+      throw new OnyxError("invalid-response", "Missing ABCI Data payload");
+    }
+
+    let payloadText: string;
+    try {
+      payloadText = new TextDecoder("utf-8", { fatal: true }).decode(
+        decodeBase64(abci.Data),
+      );
+    } catch (cause) {
+      throw new OnyxError(
+        "invalid-response",
+        "Invalid ABCI base64 or UTF-8 payload",
+        { cause },
+      );
+    }
+    return parseJson(payloadText, path);
+  }
+
+  async #request(
+    method: "abci_query" | "abci_info",
+    path: string,
+    params: Record<string, string>,
+  ) {
+    const id = "typeglass";
     const body = JSON.stringify({
       jsonrpc: "2.0",
       id,
-      method: "abci_query",
-      params: { path, data: btoa(binaryInput) },
+      method,
+      params,
     });
 
     const signal = AbortSignal.timeout(this.#timeoutMs);
@@ -184,7 +296,10 @@ export class OnyxClient {
 
     const result = envelope.result;
     const response = isRecord(result) ? result.response : undefined;
-    const abci = isRecord(response) ? response.ResponseBase : undefined;
+    if (!isRecord(response)) {
+      throw new OnyxError("invalid-response", "Missing ABCI response");
+    }
+    const abci = response.ResponseBase;
     if (!isRecord(abci) || !("Error" in abci)) {
       throw new OnyxError(
         "invalid-response",
@@ -196,28 +311,8 @@ export class OnyxClient {
         cause: abci,
       });
     }
-    if (typeof abci.Data !== "string" || !abci.Data) {
-      throw new OnyxError("invalid-response", "Missing ABCI Data payload");
-    }
-
-    let payloadText: string;
-    try {
-      payloadText = new TextDecoder("utf-8", { fatal: true }).decode(
-        decodeBase64(abci.Data),
-      );
-    } catch (cause) {
-      throw new OnyxError(
-        "invalid-response",
-        "Invalid ABCI base64 or UTF-8 payload",
-        { cause },
-      );
-    }
-    return parseJson(payloadText, path);
+    return { response, abci };
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJson(text: string, source: string): unknown {
@@ -228,13 +323,6 @@ function parseJson(text: string, source: string): unknown {
       cause,
     });
   }
-}
-
-function decodeBase64(value: string): Uint8Array {
-  const binary = atob(value);
-  if (btoa(binary) !== value)
-    throw new Error("Expected standard padded base64");
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
 function decodeFields(
@@ -276,45 +364,10 @@ function decodeScalar(entry: unknown, index: number): Scalar {
     );
   }
   switch (entry.T.value) {
-    case "16": {
-      const value = entry.V;
-      if (
-        !isRecord(value) ||
-        value["@type"] !== "/gno.StringValue" ||
-        typeof value.value !== "string"
-      ) {
-        throw new OnyxError(
-          "malformed-value",
-          `Result ${index} has an invalid inline string`,
-        );
-      }
-      return value.value;
-    }
-    case "1024": {
-      let bytes: Uint8Array;
-      try {
-        if (typeof entry.N !== "string")
-          throw new Error("Expected a base64 string");
-        bytes = decodeBase64(entry.N);
-      } catch (cause) {
-        throw new OnyxError(
-          "malformed-value",
-          `Result ${index} has invalid int64 base64`,
-          { cause },
-        );
-      }
-      if (bytes.byteLength !== 8) {
-        throw new OnyxError(
-          "malformed-value",
-          `Result ${index} int64 payload must be eight bytes`,
-        );
-      }
-      return new DataView(
-        bytes.buffer,
-        bytes.byteOffset,
-        bytes.byteLength,
-      ).getBigInt64(0, true);
-    }
+    case "16":
+      return readInlineString(entry.V, "Result " + index);
+    case "1024":
+      return readInt64(entry.N, "Result " + index);
     default:
       if (typeof entry.T.value !== "string" || !/^\d+$/.test(entry.T.value)) {
         throw new OnyxError(

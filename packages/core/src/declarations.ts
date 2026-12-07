@@ -1,4 +1,10 @@
-import type { NamedResultSchema, TypeSchema } from "./named-types.js";
+import { OnyxError } from "./errors.js";
+import {
+  gnoIdentifier,
+  packagePathPattern,
+  type NamedResultSchema,
+  type TypeSchema,
+} from "./named-types.js";
 
 export interface DeclarationDiagnostic {
   readonly code: "unsupported-type" | "unresolved-type" | "duplicate-field";
@@ -39,6 +45,20 @@ const reserved = new Set(
 export function emitTypeScriptDeclarations(
   schema: NamedResultSchema,
 ): TypeScriptDeclarations {
+  return emit(schema, "declarations");
+}
+
+/** Generate an async client for a supported named result and int64 parameters. */
+export function emitTypeScriptClient(
+  schema: NamedResultSchema,
+): TypeScriptDeclarations {
+  return emit(schema, "client");
+}
+
+function emit(
+  schema: NamedResultSchema,
+  output: "declarations" | "client",
+): TypeScriptDeclarations {
   const diagnostics: DeclarationDiagnostic[] = [];
   const definitions = new Map(schema.types.map((type) => [type.typeId, type]));
   const reachable = new Set<string>();
@@ -48,7 +68,18 @@ export function emitTypeScriptDeclarations(
   params.forEach(visit);
 
   const names = new Map<string, string>();
-  const exportNames = new Set<string>();
+  const exportNames = new Set(
+    output === "client"
+      ? [
+          "createClient",
+          "encodeInt64Argument",
+          "NamedResultSchema",
+          "OnyxClient",
+          "Promise",
+          "schema",
+        ]
+      : [],
+  );
   const functionName = allocateName(schema.signature.name, exportNames);
   const ids = [...reachable].sort();
   const rootFirst = ids.filter((id) => id !== schema.rootTypeId);
@@ -65,9 +96,13 @@ export function emitTypeScriptDeclarations(
       "export type " + name + " = " + render(definition.base, [id], "") + ";",
     );
   }
-  const parameterNames = new Set<string>();
+  const parameterNames = new Set(
+    output === "client" ? ["rpc", "schema", "result", "expression"] : [],
+  );
+  const bindings: string[] = [];
   const parameters = schema.signature.params.map(({ name }, index) => {
     const binding = allocateName(name || "arg" + (index + 1), parameterNames);
+    bindings.push(binding);
     const type = render(
       params[index],
       [schema.signature.name, "parameter", binding],
@@ -76,15 +111,73 @@ export function emitTypeScriptDeclarations(
     return binding + ": " + type;
   });
   const result = render(root, [schema.signature.name, "result"], "");
-  declarations.push(
-    "export declare function " +
-      functionName +
-      "(" +
-      parameters.join(", ") +
-      "): " +
-      result +
-      ";",
-  );
+  const signature = functionName + "(" + parameters.join(", ") + ")";
+  if (output === "declarations") {
+    declarations.push(
+      "export declare function " + signature + ": " + result + ";",
+    );
+  } else {
+    const rootDefinition = definitions.get(schema.rootTypeId);
+    if (
+      !rootDefinition ||
+      !packagePathPattern.test(rootDefinition.packagePath) ||
+      !gnoIdentifier.test(schema.signature.name)
+    ) {
+      throw new OnyxError(
+        "invalid-response",
+        "Invalid Gno client function or package identity",
+      );
+    }
+    if (
+      schema.signature.params.some(({ type }) => type !== "int64") ||
+      diagnostics.length
+    ) {
+      throw new OnyxError(
+        "unsupported-type",
+        "Client generation requires int64 parameters and a supported result schema",
+        {
+          cause: diagnostics,
+        },
+      );
+    }
+    const target = quote(
+      rootDefinition.packagePath + "." + schema.signature.name + "(",
+    );
+    const args = bindings
+      .map((binding) => "encodeInt64Argument(" + binding + ")")
+      .join(", ");
+    const embeddedSchema = {
+      signature: schema.signature,
+      rootTypeId: schema.rootTypeId,
+      types: [...names.keys()].map((id) => definitions.get(id)),
+    };
+    declarations.unshift(
+      'import { encodeInt64Argument, type NamedResultSchema, type OnyxClient } from "@typeglass/core";',
+    );
+    declarations.push(
+      "const schema: NamedResultSchema = " +
+        JSON.stringify(embeddedSchema, null, 2) +
+        ";",
+    );
+    declarations.push(
+      [
+        "export function createClient(rpc: OnyxClient) {",
+        "  return {",
+        "    async " + signature + ": Promise<" + result + "> {",
+        "      const expression = " +
+          target +
+          " + [" +
+          args +
+          '].join(", ") + ")";',
+        "      const result = await rpc.qevalStructured(expression, schema);",
+        "      // The shared decoder validated the value against the schema used to emit this type.",
+        "      return result.value as " + result + ";",
+        "    },",
+        "  };",
+        "}",
+      ].join("\n"),
+    );
+  }
   return { source: declarations.join("\n\n") + "\n", diagnostics };
 
   function parameterType(source: string): TypeSchema {
@@ -193,7 +286,11 @@ function allocateName(source: string, used: Set<string>): string {
 
 function propertyName(name: string): string {
   if (identifier.test(name)) return name;
-  return JSON.stringify(name)
+  return quote(name);
+}
+
+function quote(value: string): string {
+  return JSON.stringify(value)
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
 }

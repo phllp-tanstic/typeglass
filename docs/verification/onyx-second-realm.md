@@ -270,3 +270,135 @@ $PSVersionTable.PSVersion.ToString()
 ## What this adds
 
 The first realm established a scalar read. Tavern Tab shows that the discovery signature can expose a structural type while the read supplies the declared type's identity. For this sample, `qtype_json` provides enough schema information to generate the TypeScript declaration and `qobject_json` supplies the values needed to hydrate it at runtime. Still untested are how to obtain a result's declared type ID before evaluating a function whose discovery signature gives only the structural form, decoding nil or empty slices, negative or beyond-safe-integer samples, other complex types, and behavior across realm upgrades.
+
+## Generated client at a stable Onyx commit
+
+`emitTypeScriptClient` generated a TypeScript `createClient(rpc)` factory from
+live metadata. The emitted `GetTab(tabID: bigint): Promise<Tab>` used the
+shared decoder through `OnyxClient.qevalStructured`. The binding rejected an
+ordinary number and a value outside the signed 64-bit range before any RPC.
+
+**Height behavior.** Onyx accepted `params.height` on both `vm/qeval_json` and
+`vm/qobject_json`. Both reported `Height: "0"` and returned live Tavern Tab
+data when asked for `1467297`, one block before the package height `1467298`
+advertised by `vm/qpkgmeta_json`. Both returned an ABCI error at future height
+`1689576`. The client sends the committed height in every VM request and
+accepts a traversal only when `abci_info` reports the same committed height
+and app hash before and after it. An advancing commit causes the traversal to
+retry from the start, with at most three attempts. This uses one RPC endpoint
+serving a consistent application tip and supports reads at that observed tip.
+[ABCI query and info formats](https://docs.gno.land/resources/rpc-endpoints/)
+
+On December 7, 2026, the Windows workspace passed lint, strict typecheck, all
+54 Vitest tests, and build. From the repository root with the pinned tools
+on PATH, run the workspace checks and build the core.
+
+```powershell
+foreach ($task in 'lint','typecheck','test','build') {
+  pnpm.cmd $task
+  if ($LASTEXITCODE) { throw "$task failed" }
+}
+```
+
+Run the following to generate the client, compile it in strict mode, and
+evaluate it from the emitted JavaScript. The generated files go under the
+ignored `packages/core/dist` directory.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$env:TYPEGLASS_RPC_URL = 'https://rpc.onyx.testnets.gno.land:443'
+$env:TYPEGLASS_REALM = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'
+$env:TYPEGLASS_SMOKE = Join-Path (Resolve-Path packages/core/dist).Path ('tavern-smoke-' + [guid]::NewGuid())
+New-Item -Path $env:TYPEGLASS_SMOKE -ItemType Directory | Out-Null
+
+@'
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { OnyxClient, emitTypeScriptClient } from "./packages/core/dist/index.js";
+
+const rpc = process.env.TYPEGLASS_RPC_URL;
+const status = await fetch(new URL("/status", rpc), { signal: AbortSignal.timeout(20_000) });
+assert.equal(status.status, 200);
+assert.equal((await status.json()).result.node_info.network, "onyx-1");
+const schema = await new OnyxClient(rpc).discoverNamedResult(process.env.TYPEGLASS_REALM, "GetTab");
+const { source, diagnostics } = emitTypeScriptClient(schema);
+assert.deepEqual(diagnostics, []);
+await writeFile(join(process.env.TYPEGLASS_SMOKE, "tavern-tab.ts"), source);
+'@ | node --input-type=module -
+if ($LASTEXITCODE) { throw 'Live client generation failed' }
+
+$generated = Join-Path $env:TYPEGLASS_SMOKE 'tavern-tab.ts'
+$js = Join-Path $env:TYPEGLASS_SMOKE 'js'
+pnpm.cmd exec tsc --strict --target ES2024 --module NodeNext --rootDir $env:TYPEGLASS_SMOKE --outDir $js $generated
+if ($LASTEXITCODE) { throw 'Strict client compilation failed' }
+
+@'
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { OnyxClient } from "./packages/core/dist/index.js";
+
+const { createClient } = await import(pathToFileURL(join(process.env.TYPEGLASS_SMOKE, "js", "tavern-tab.js")));
+const trace = [];
+const fetchOnyx = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const { method, params } = JSON.parse(init.body);
+  const response = await fetchOnyx(url, init);
+  if (method === "abci_info") {
+    const reply = (await response.clone().json()).result.response;
+    trace.push({ method, height: reply.LastBlockHeight, hash: reply.LastBlockAppHash });
+  } else {
+    assert.equal(method, "abci_query");
+    trace.push({ method, path: params.path, height: params.height,
+      input: Buffer.from(params.data, "base64").toString("utf8") });
+  }
+  return response;
+};
+
+const client = createClient(new OnyxClient(process.env.TYPEGLASS_RPC_URL));
+await assert.rejects(client.GetTab(1), TypeError);
+await assert.rejects(client.GetTab(2n ** 63n), RangeError);
+assert.equal(trace.length, 0);
+
+const tab = await client.GetTab(1n);
+const first = "g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0";
+const second = "g1s2m34xvdk5nngls3kxncr9vt52qdylwqcncqpw";
+assert.deepEqual(tab, {
+  ID: 1n, Name: "Gnome Tavern Demo", Owner: first, Closed: true,
+  Members: [{ Addr: first, Name: "" }, { Addr: second, Name: "Bob" }],
+  Expenses: [{
+    ID: 1n, Payer: first, Amount: 3000000n, Share: 1500000n, Remainder: 0n,
+    Desc: "Dinner at the Gnome Tavern", Participants: [first, second],
+  }],
+  Settled: [{ From: second, To: first, Amount: 1500000n }],
+  NextExpID: 2n,
+});
+const after = trace.pop();
+const beforeIndex = trace.findLastIndex(({ method }) => method === "abci_info");
+assert.deepEqual(trace[beforeIndex], after);
+const pinned = trace.slice(beforeIndex + 1);
+assert.equal(pinned[0].path, "vm/qeval_json");
+assert.equal(pinned[0].input, process.env.TYPEGLASS_REALM + ".GetTab(int64(1))");
+assert.equal(pinned.length, 10);
+assert.ok(pinned.slice(1).every(({ path }) => path === "vm/qobject_json"));
+assert.ok(pinned.every(({ height }) => height === after.height));
+console.log("chain=onyx-1 height=" + after.height + " objectQueries=" + (pinned.length - 1));
+console.log("observedUtc=" + new Date().toISOString());
+console.dir(tab, { depth: null });
+'@ | node --input-type=module -
+if ($LASTEXITCODE) { throw 'Generated client smoke failed' }
+```
+
+The JavaScript run passed at `2026-12-07T02:37:27.854Z`. It observed one
+evaluation followed by nine object lookups at committed height `1679675`.
+The full-value assertions passed, including the named member, participants,
+expense, and settlement.
+
+```text
+chain=onyx-1 height=1679675 objectQueries=9
+ID=1n Name="Gnome Tavern Demo" Closed=true NextExpID=2n
+Members=["", "Bob"]
+Expense Amount=3000000n Share=1500000n Remainder=0n
+Settlement Amount=1500000n
+```
