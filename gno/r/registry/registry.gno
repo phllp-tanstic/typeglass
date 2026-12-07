@@ -16,21 +16,21 @@ const (
 var records = make(map[string]string)
 
 // Publish creates a manifest for an address-based realm path.
-func Publish(cur realm, realmPath, description, units, riskFlags, suggestedWidgets string) {
+func Publish(cur realm, realmPath, description, units, riskFlags, suggestedWidgets, descriptions, functionRiskFlags string) {
 	publisher := authorize(cur, realmPath)
 	if _, exists := records[realmPath]; exists {
 		panic("manifest already published")
 	}
-	records[realmPath] = manifestJSON(realmPath, publisher, description, units, riskFlags, suggestedWidgets)
+	records[realmPath] = manifestJSON(realmPath, publisher, description, units, riskFlags, suggestedWidgets, descriptions, functionRiskFlags)
 }
 
 // Update replaces an existing manifest in the caller's address namespace.
-func Update(cur realm, realmPath, description, units, riskFlags, suggestedWidgets string) {
+func Update(cur realm, realmPath, description, units, riskFlags, suggestedWidgets, descriptions, functionRiskFlags string) {
 	publisher := authorize(cur, realmPath)
 	if _, exists := records[realmPath]; !exists {
 		panic("manifest is missing")
 	}
-	records[realmPath] = manifestJSON(realmPath, publisher, description, units, riskFlags, suggestedWidgets)
+	records[realmPath] = manifestJSON(realmPath, publisher, description, units, riskFlags, suggestedWidgets, descriptions, functionRiskFlags)
 }
 
 // Lookup returns the stored envelope, or an envelope with null data for a missing entry.

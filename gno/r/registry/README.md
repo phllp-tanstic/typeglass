@@ -5,7 +5,7 @@ Proposed Onyx realm path
 
 ## Publish and update
 
-`Publish` creates a manifest and `Update` replaces one. Both take the same five
+`Publish` creates a manifest and `Update` replaces one. Both take the same seven
 string arguments after the VM-supplied `cur realm` parameter.
 
 | Argument | Format |
@@ -15,11 +15,30 @@ string arguments after the VM-supplied `cur realm` parameter.
 | `units` | Comma-separated `target=unit` hints, such as `GetTab.Amount=ugnot`. Units start with an ASCII letter and may contain letters, digits, `%`, `/`, `_`, and `-`. A standalone `%` is also valid. Each unit uses at most 32 bytes. |
 | `riskFlags` | Comma-separated flags from `payable`, `mutates-state`, `admin-only`, `experimental`, and `deprecated`. |
 | `suggestedWidgets` | Comma-separated `target=widget` hints. Widgets are `text`, `textarea`, `number`, `checkbox`, `address`, or `amount`. |
+| `descriptions` | Two-column CSV with no header. Each record is `target,description`. Set the target to `Function` or `Function.parameter`. Each description follows the same UTF-8 and 512-byte rules as the realm description. |
+| `functionRiskFlags` | Comma-separated `Function=flag\|flag` entries. A function takes one or more of `payable`, `moves-funds`, `grows-storage`, and `admin-only`. Flag and target names are case-sensitive. |
 
 Supply an empty string for an empty list. Each list allows up to 16 entries and
-2,048 input bytes. Hint targets use dot-separated ASCII identifiers of at most
-96 bytes in total. Duplicate flags and duplicate targets within the same list
-are rejected. The complete serialized manifest is capped at 4,096 bytes.
+2,048 input bytes. Targets are at most 96 bytes. Each identifier starts with
+an ASCII letter or underscore and may also contain digits after the first
+character. Units and widgets can have multiple dot-separated identifiers.
+Duplicate targets within a list and duplicate flags within the same scope
+are rejected. The complete serialized manifest is capped at 4,096 bytes,
+including the envelope and JSON escaping.
+
+For descriptions, separate CSV records with LF or CRLF. Quote fields that
+contain commas, quotes, or line breaks, and encode a literal quote inside a
+quoted field as two quotes. Blank lines are skipped and CRLF normalizes to
+LF. Description text retains spaces. The function risk list uses a literal
+pipe between flags and takes no spaces around delimiters.
+
+The last two string arguments in the example below are shown as Gno string
+literals. Decode the literals when passing raw string arguments to a transaction.
+
+```go
+"GetTab,\"Read a tab, including members.\"\nGetTab.tabID,Tab identifier"
+"Settle=payable|moves-funds,OpenTab=grows-storage|admin-only"
+```
 
 Both writes require the current realm frame and a direct user as the previous
 frame. The registry takes the publisher from that frame and compares its
@@ -54,11 +73,25 @@ has this shape.
     "description": "Example catalog",
     "units": [{ "target": "GetTab.Amount", "unit": "ugnot" }],
     "riskFlags": ["experimental"],
-    "suggestedWidgets": [{ "target": "GetTab.tabID", "widget": "number" }]
+    "suggestedWidgets": [{ "target": "GetTab.tabID", "widget": "number" }],
+    "descriptions": [
+      { "target": "GetTab", "description": "Read a tab, including members." },
+      { "target": "GetTab.tabID", "description": "Tab identifier" }
+    ],
+    "functionRiskFlags": [
+      { "target": "Settle", "flags": ["payable", "moves-funds"] },
+      { "target": "OpenTab", "flags": ["grows-storage", "admin-only"] }
+    ]
   },
   "next": null
 }
 ```
+
+For a found entry, all list fields are present and empty lists are `[]`.
+Entries and flags retain their input order. Match description targets to the
+exact function and parameter names in the discovered signature. Match function
+risk targets to the exact function name. Treat them as publisher-provided
+metadata alongside the separate realm-level description and risk flags.
 
 A valid path without a record returns `{"v":1,"data":null,"next":null}`.
 Malformed paths raise an error. The envelope uses the live `apijson/v0`
@@ -119,7 +152,8 @@ try {
 } finally { Pop-Location }
 ```
 
-The local replay passed format, format check, lint, and all five tests. The
-tests cover owner writes, a second account and intermediary rejection,
-unchanged state after rejection, malformed paths, invalid and oversized
-metadata, JSON escaping, and missing reads.
+The local replay passed format, format check, lint, and all seven tests with
+Gno v1.8.1-rc.1. The tests cover owner writes, a second account and
+intermediary rejection, malformed paths, missing reads, target metadata
+replacement, CSV and JSON escaping, duplicate targets, invalid flags, and
+input and storage limits. Rejected writes leave stored state unchanged.

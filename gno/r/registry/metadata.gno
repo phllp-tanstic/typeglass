@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"encoding/csv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -15,15 +16,9 @@ const (
 	maxManifest    = 4096
 )
 
-func manifestJSON(realmPath string, publisher address, description, units, riskFlags, widgets string) string {
-	if len(description) > maxDescription || !utf8.ValidString(description) ||
-		strings.TrimSpace(description) == "" {
+func manifestJSON(realmPath string, publisher address, description, units, riskFlags, widgets, descriptions, functionRiskFlags string) string {
+	if !validDescription(description) {
 		panic("invalid manifest description")
-	}
-	for _, r := range description {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			panic("invalid manifest description")
-		}
 	}
 	result := apijson.Envelope(jsonObject(
 		apijson.Field{Name: "realm", Value: apijson.String(realmPath)},
@@ -32,11 +27,80 @@ func manifestJSON(realmPath string, publisher address, description, units, riskF
 		apijson.Field{Name: "units", Value: parseHints(units, "unit", validUnit)},
 		apijson.Field{Name: "riskFlags", Value: parseRisks(riskFlags)},
 		apijson.Field{Name: "suggestedWidgets", Value: parseHints(widgets, "widget", validWidget)},
+		apijson.Field{Name: "descriptions", Value: parseDescriptions(descriptions)},
+		apijson.Field{Name: "functionRiskFlags", Value: parseFunctionRisks(functionRiskFlags)},
 	), "")
 	if len(result) > maxManifest {
 		panic("manifest exceeds storage limit")
 	}
 	return result
+}
+
+func validDescription(value string) bool {
+	if len(value) > maxDescription || !utf8.ValidString(value) || strings.TrimSpace(value) == "" {
+		return false
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return false
+		}
+	}
+	return true
+}
+
+func parseDescriptions(input string) apijson.Value {
+	if len(input) > maxListBytes {
+		panic("metadata list exceeds size limit")
+	}
+	reader := csv.NewReader(strings.NewReader(input))
+	reader.FieldsPerRecord = 2
+	rows, err := reader.ReadAll()
+	if err != nil {
+		panic("invalid description CSV")
+	}
+	if len(rows) > maxListEntries {
+		panic("metadata list exceeds item limit")
+	}
+	var values []apijson.Value
+	seen := make(map[string]bool)
+	for _, row := range rows {
+		target, description := row[0], row[1]
+		if !validTarget(target) || strings.Count(target, ".") > 1 {
+			panic("invalid description target")
+		}
+		if seen[target] {
+			panic("duplicate description target")
+		}
+		seen[target] = true
+		if !validDescription(description) {
+			panic("invalid target description")
+		}
+		values = append(values, jsonObject(
+			apijson.Field{Name: "target", Value: apijson.String(target)},
+			apijson.Field{Name: "description", Value: apijson.String(description)},
+		))
+	}
+	return apijson.Array(values...)
+}
+
+func parseFunctionRisks(input string) apijson.Value {
+	var values []apijson.Value
+	seen := make(map[string]bool)
+	for _, entry := range parseList(input) {
+		target, flags, found := strings.Cut(entry, "=")
+		if !found || !validTarget(target) || strings.Contains(target, ".") {
+			panic("invalid function risk target")
+		}
+		if seen[target] {
+			panic("duplicate function risk target")
+		}
+		seen[target] = true
+		values = append(values, jsonObject(
+			apijson.Field{Name: "target", Value: apijson.String(target)},
+			apijson.Field{Name: "flags", Value: riskArray(strings.Split(flags, "|"), validFunctionRisk)},
+		))
+	}
+	return apijson.Array(values...)
 }
 
 func jsonObject(fields ...apijson.Field) apijson.Value {
@@ -82,12 +146,14 @@ func parseHints(input, kind string, valid func(string) bool) apijson.Value {
 }
 
 func parseRisks(input string) apijson.Value {
+	return riskArray(parseList(input), validRealmRisk)
+}
+
+func riskArray(flags []string, valid func(string) bool) apijson.Value {
 	var values []apijson.Value
 	seen := make(map[string]bool)
-	for _, flag := range parseList(input) {
-		switch flag {
-		case "payable", "mutates-state", "admin-only", "experimental", "deprecated":
-		default:
+	for _, flag := range flags {
+		if !valid(flag) {
 			panic("invalid risk flag")
 		}
 		if seen[flag] {
@@ -97,6 +163,24 @@ func parseRisks(input string) apijson.Value {
 		values = append(values, apijson.String(flag))
 	}
 	return apijson.Array(values...)
+}
+
+func validRealmRisk(flag string) bool {
+	switch flag {
+	case "payable", "mutates-state", "admin-only", "experimental", "deprecated":
+		return true
+	default:
+		return false
+	}
+}
+
+func validFunctionRisk(flag string) bool {
+	switch flag {
+	case "payable", "moves-funds", "grows-storage", "admin-only":
+		return true
+	default:
+		return false
+	}
 }
 
 func validTarget(target string) bool {
