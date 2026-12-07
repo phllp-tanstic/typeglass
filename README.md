@@ -189,3 +189,77 @@ Structured reads operate at the application tip and accept a result only when
 the committed height and app hash match before and after traversal. The core
 retries if a commit advances and reports `unstable-height` if all attempts cross
 a commit. [Onyx height verification](docs/verification/onyx-second-realm.md#generated-client-at-a-stable-onyx-commit)
+
+## Read from React
+
+The `@typeglass/react` package exposes `useRealmRead` for generated async
+functions. Keep the generated client stable across renders. The hook takes
+the function followed by its arguments and infers the result from that
+function.
+
+```tsx
+import { OnyxClient } from "@typeglass/core";
+import { useRealmRead } from "@typeglass/react";
+import { createClient } from "./tavern-tab.js";
+
+const client = createClient(new OnyxClient("https://rpc.onyx.testnets.gno.land:443"));
+
+export function TavernTab() {
+  const read = useRealmRead(client.GetTab, 1n);
+  return (
+    <section>
+      <button onClick={read.refetch}>Refetch</button>
+      {read.status === "loading" && <p role="status">Loading tab</p>}
+      {read.status === "error" && <p role="alert">{String(read.error)}</p>}
+      {read.status === "success" && (
+        <>
+          <h1>{read.data.Name}</h1>
+          <ul>
+            {read.data.Members.map(({ Addr, Name }) => (
+              <li key={Addr}>{Name || "(unnamed)"} {Addr}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+```
+
+Changing the function or its arguments starts a new read and discards stale
+completions. A manual refetch runs the same function with the current
+arguments. The error state preserves the original error, including
+`OnyxError.kind === "unstable-height"` when a structured read crosses a commit.
+
+### Tavern Tab in Edge
+
+Run this verification from the repository root after frozen install, with
+Microsoft Edge installed. Pass the directory of a local `playwright-core`
+installation to the script. The path below uses the existing Windows
+verification installation.
+
+```powershell
+pnpm.cmd build
+if ($LASTEXITCODE) { throw 'Workspace build failed' }
+$playwright = Join-Path $env:LOCALAPPDATA 'Typeglass\adena-g0-7\node_modules\playwright-core'
+node packages/react/test/browser-smoke.mjs $playwright
+if ($LASTEXITCODE) { throw 'Browser verification failed' }
+```
+
+The script generates the Tavern Tab client, compiles the app in strict mode,
+and checks that TypeScript reports `TS2345` for
+`useRealmRead(client.GetTab, 1)`. It introduces a commit-hash mismatch in
+the first browser read to exercise the core's `unstable-height` error. Clicking
+**Refetch** clears that test condition and runs the read against live Onyx.
+
+On December 7, 2026, Edge `158.0.4370.61` connected directly from
+`http://127.0.0.1:62773` to the official Onyx RPC. The browser allowed the
+cross-origin requests. The fifth manual refetch succeeded after live
+commits interrupted earlier attempts. The rendered tab ID retained the type
+`bigint`, and the browser displayed these records.
+
+```text
+Gnome Tavern Demo
+(unnamed) g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0
+Bob g1s2m34xvdk5nngls3kxncr9vt52qdylwqcncqpw
+```
