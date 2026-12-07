@@ -161,3 +161,117 @@ $PSVersionTable.PSVersion.ToString()
 ## Implication for Typeglass
 
 Use `qfuncs` to discover the callable signature, `qdoc` to recover the declared result's identity, and `qtype_json` to obtain the schema before generating the client. This is enough to emit a named TypeScript `Tab` return type for `GetTab` without invoking the realm function. The flattened `qfuncs` result can provide the outer shape for an anonymous structural return, with separate resolution still needed for the nested named definitions. An imported result would require resolving its source package qualifier to the actual import path before assembling the type ID. Imported results, aliases, pointers, multiple results, and coverage across other deployments remain untested by this replay.
+
+## Built core smoke
+
+On December 7, 2026, the Windows workspace passed lint, strict typecheck,
+Vitest (35 tests), and build with Node `24.16.0` and pnpm `12.5.1`.
+The live smoke used the built `OnyxClient.discoverNamedResult` API. Its inputs
+were the RPC URL, realm path, and function name. The request log contains one
+signature query, one documentation query, and one lookup per named type.
+
+`discoverNamedResult` accepts a public function with a single locally declared
+struct result. It returns the callable signature, `rootTypeId`, and a flat
+`types` array with ordered struct fields. Named references carry a type ID,
+so an emitter can look up the declaration even when references form a cycle.
+Each discovery allows up to 32 named lookups, 32 levels of inline type nesting
+below a base descriptor, and 4,096 decoded type descriptors.
+
+From the repository root in PowerShell with the pinned tools on PATH, verify
+the workspace and build the core.
+
+```powershell
+foreach ($task in 'lint','typecheck','test','build') {
+  pnpm.cmd $task
+  if ($LASTEXITCODE) { throw "$task failed" }
+}
+```
+
+Run the live metadata-only smoke.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$env:TYPEGLASS_RPC_URL = 'https://rpc.onyx.testnets.gno.land:443'
+$env:TYPEGLASS_REALM = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'
+$env:TYPEGLASS_FUNCTION = 'GetTab'
+
+@'
+import assert from "node:assert/strict";
+import { OnyxClient } from "./packages/core/dist/index.js";
+
+const rpc = process.env.TYPEGLASS_RPC_URL;
+const realm = process.env.TYPEGLASS_REALM;
+const fn = process.env.TYPEGLASS_FUNCTION;
+const status = await fetch(new URL("/status", rpc), {
+  signal: AbortSignal.timeout(20_000),
+});
+assert.equal(status.status, 200);
+const { result } = await status.json();
+assert.equal(result.node_info.network, "onyx-1");
+console.log("chain=" + result.node_info.network + " height=" + result.sync_info.latest_block_height);
+
+const allowed = new Set(["vm/qfuncs", "vm/qdoc", "vm/qtype_json"]);
+const queries = [];
+const fetchOnyx = globalThis.fetch;
+globalThis.fetch = (url, init) => {
+  const { method, params } = JSON.parse(init.body);
+  assert.equal(method, "abci_query");
+  assert.ok(allowed.has(params.path), params.path);
+  queries.push(params.path + " " + Buffer.from(params.data, "base64").toString("utf8"));
+  return fetchOnyx(url, init);
+};
+
+const schema = await new OnyxClient(rpc).discoverNamedResult(realm, fn);
+assert.equal(schema.signature.name, fn);
+assert.deepEqual(schema.signature.params, [{ name: "tabID", type: "int64" }]);
+assert.equal(schema.signature.results.length, 1);
+assert.equal(schema.rootTypeId, realm + ".Tab");
+const tab = schema.types.find(({ typeId }) => typeId === schema.rootTypeId);
+assert.equal(tab.base.kind, "struct");
+assert.deepEqual(tab.base.fields.map(({ name }) => name), [
+  "ID", "Name", "Owner", "Closed", "Members", "Expenses", "Settled", "NextExpID",
+]);
+const members = tab.base.fields.find(({ name }) => name === "Members");
+assert.deepEqual(members.type, {
+  kind: "slice",
+  element: { kind: "named", typeId: realm + ".Member" },
+});
+const member = schema.types.find(({ typeId }) => typeId === members.type.element.typeId);
+assert.equal(member.base.kind, "struct");
+assert.deepEqual(member.base.fields.map(({ name }) => name), ["Addr", "Name"]);
+assert.deepEqual(queries, [
+  "vm/qfuncs " + realm,
+  "vm/qdoc " + realm,
+  ...["Tab", "Member", "Expense", "Settlement"].map((name) => "vm/qtype_json " + realm + "." + name),
+]);
+
+const primitives = { "4": "bool", "16": "string", "1024": "int64" };
+function display(type) {
+  switch (type.kind) {
+    case "primitive": return primitives[type.code] ?? type.code;
+    case "builtin": return type.name + " (" + display(type.base) + ")";
+    case "named": return schema.types.find(({ typeId }) => typeId === type.typeId).name;
+    case "slice": return "[]" + display(type.element);
+    default: throw new Error("Unexpected smoke type " + type.kind);
+  }
+}
+console.log(schema.signature.name + "(tabID int64) -> " + tab.name);
+for (const { name, base } of [tab, member]) {
+  console.log(name + ": " + base.fields.map((field) => field.name + " " + display(field.type)).join(", "));
+}
+console.log("queryPaths=" + queries.map((query) => query.split(" ")[0]).join(","));
+console.log("observedUtc=" + new Date().toISOString());
+'@ | node --input-type=module -
+if ($LASTEXITCODE) { throw "Named discovery smoke failed with exit $LASTEXITCODE" }
+```
+
+The smoke passed and printed these results.
+
+```text
+chain=onyx-1 height=1679170
+GetTab(tabID int64) -> Tab
+Tab: ID int64, Name string, Owner address (string), Closed bool, Members []Member, Expenses []Expense, Settled []Settlement, NextExpID int64
+Member: Addr address (string), Name string
+queryPaths=vm/qfuncs,vm/qdoc,vm/qtype_json,vm/qtype_json,vm/qtype_json,vm/qtype_json
+observedUtc=2026-12-07T02:06:24.634Z
+```

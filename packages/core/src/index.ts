@@ -1,3 +1,15 @@
+import { OnyxError } from "./errors.js";
+import { resolveNamedResult, type NamedResultSchema } from "./named-types.js";
+
+export { OnyxError, type OnyxErrorKind } from "./errors.js";
+export type {
+  NamedResultSchema,
+  NamedTypeSchema,
+  SchemaField,
+  StructSchema,
+  TypeSchema,
+} from "./named-types.js";
+
 export interface SignatureField {
   readonly name: string;
   readonly type: string;
@@ -10,27 +22,6 @@ export interface FunctionSignature {
 }
 
 export type Scalar = string | bigint;
-
-export type OnyxErrorKind =
-  | "timeout"
-  | "network"
-  | "http"
-  | "json-rpc"
-  | "abci"
-  | "invalid-response"
-  | "malformed-value"
-  | "unsupported-value";
-
-export class OnyxError extends Error {
-  constructor(
-    readonly kind: OnyxErrorKind,
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
-    this.name = "OnyxError";
-  }
-}
 
 export interface OnyxClientOptions {
   /** Deadline for receiving the response body, in milliseconds. Defaults to 20,000. */
@@ -84,6 +75,20 @@ export class OnyxClient {
     });
   }
 
+  /** Resolve the schema of a public function's single, locally declared struct result. */
+  async discoverNamedResult(
+    realmPath: string,
+    functionName: string,
+  ): Promise<NamedResultSchema> {
+    const signatures = await this.qfuncs(realmPath);
+    return resolveNamedResult(
+      realmPath,
+      functionName,
+      signatures,
+      (path, input) => this.#query(path, input),
+    );
+  }
+
   /** Evaluate a fully qualified Gno expression and decode its scalar results in order. */
   async qeval(expression: string): Promise<readonly Scalar[]> {
     const payload = await this.#query("vm/qeval_json", expression);
@@ -97,7 +102,7 @@ export class OnyxClient {
   }
 
   async #query(
-    path: "vm/qfuncs" | "vm/qeval_json",
+    path: "vm/qfuncs" | "vm/qeval_json" | "vm/qdoc" | "vm/qtype_json",
     input: string,
   ): Promise<unknown> {
     const id = "typeglass";
