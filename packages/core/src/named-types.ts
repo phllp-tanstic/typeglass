@@ -49,16 +49,22 @@ export const gnoIdentifier = /^[\p{L}_][\p{L}\p{Nd}_]*$/u;
 export const packagePathPattern =
   /^(?:\.uverse|[a-zA-Z0-9_-]+(?:[./][a-zA-Z0-9_-]+)*)$/;
 
-export async function resolveNamedResult(
-  realmPath: string,
+export function selectSignature(
   functionName: string,
   signatures: readonly FunctionSignature[],
-  query: MetadataQuery,
-): Promise<NamedResultSchema> {
-  const signature = requiredMatch(
+): FunctionSignature {
+  return requiredMatch(
     signatures.filter(({ name }) => name === functionName),
     "public signature for " + functionName,
   );
+}
+
+export async function resolveNamedResult(
+  realmPath: string,
+  signature: FunctionSignature,
+  query: MetadataQuery,
+): Promise<NamedResultSchema> {
+  const functionName = signature.name;
   if (signature.results.length !== 1) {
     throw new OnyxError(
       "unsupported-type",

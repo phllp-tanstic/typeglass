@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { OnyxClient, OnyxError } from "../src/index.js";
+import { encodeStringArgument, OnyxClient, OnyxError } from "../src/index.js";
 
 const rpcUrl = "https://rpc.example.test/onyx";
 const client = new OnyxClient(rpcUrl);
@@ -32,6 +32,38 @@ function mockFetch(response: Response) {
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
+
+test("checks the scalar result against the signature using the shared decoder", async () => {
+  mockFetch(success({ results: [{ T: int64Type, N: "AQAAAAAAIAA=" }] }));
+  await expect(client.qevalScalar("realm.Read()", "int64")).resolves.toBe(
+    9007199254740993n,
+  );
+
+  mockFetch(success({ results: [{ T: int64Type, N: "AQAAAAAAIAA=" }] }));
+  await expect(
+    client.qevalScalar("realm.Read()", "string"),
+  ).rejects.toMatchObject({
+    kind: "malformed-value",
+    message: "Expected exactly one string result",
+  });
+
+  mockFetch(success({ results: [] }));
+  await expect(
+    client.qevalScalar("realm.Read()", "int64"),
+  ).rejects.toMatchObject({
+    kind: "malformed-value",
+    message: "Expected exactly one int64 result",
+  });
+});
+
+test("encodes an untrusted string as exactly one Gno literal", () => {
+  const input = '"); Other(\\x)\n\u2028🥭\u0000';
+  const encoded = encodeStringArgument(input);
+  expect(encoded).toContain('\\"); Other(\\\\x)\\n\\u2028');
+  expect(JSON.parse(encoded)).toBe(input);
+  expect(() => encodeStringArgument("\ud800")).toThrow(TypeError);
+  expect(() => encodeStringArgument(1 as unknown as string)).toThrow(TypeError);
+});
 
 test("discovers function signatures with the documented ABCI request", async () => {
   const fetch = mockFetch(

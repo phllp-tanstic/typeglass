@@ -34,16 +34,18 @@ source and diagnostics for unsupported types. [Generate and compile declarations
 
 `typeglass generate --rpc <url> --realm <path> --function <name> --out <file>`
 generates a callable TypeScript client from RPC metadata. Use `typeglass --help`
-for usage. The CLI prints unsupported-type diagnostics to stderr and exits
-nonzero on failure. It replaces the output only after generation succeeds.
+for usage. Generate functions with a single `string`, `int64`, or supported
+locally declared struct result and `string` or `int64` parameters. The CLI
+prints unsupported-type diagnostics to stderr and exits nonzero on failure.
+It replaces the output only after generation succeeds.
 
 ### Windows quickstart from local packages
 
 Run these commands from the repository root in PowerShell with the pinned
 Node and pnpm versions on PATH. The replay packs the built workspace packages,
 installs them offline in a fresh project, and runs the installed CLI against
-Onyx. It then compiles the generated client in strict mode and checks the full
-Tavern Tab record through `await client.GetTab(1n)`.
+Onyx. It compiles all three generated bindings in strict mode and runs the
+Typeglass precision read, wugnot Render, and the full Tavern Tab read.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -76,15 +78,31 @@ try {
   if ($LASTEXITCODE) { throw 'Consumer install failed' }
 
   $env:TYPEGLASS_RPC_URL = 'https://rpc.onyx.testnets.gno.land:443'
-  $realm = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'
   & .\node_modules\.bin\typeglass.cmd --help
   if ($LASTEXITCODE) { throw 'CLI help failed' }
-  & .\node_modules\.bin\typeglass.cmd generate --rpc $env:TYPEGLASS_RPC_URL --realm $realm --function GetTab --out src/tavern-tab.ts
-  if ($LASTEXITCODE) { throw 'CLI generation failed' }
+  $bindings = @(
+    @{ Realm = 'gno.land/r/g1tr3r5x6xtq0k664z654z75f5ylwz94pluy3jn6/verification'; Name = 'PrecisionSample'; File = 'src/precision.ts' }
+    @{ Realm = 'gno.land/r/gnoland/wugnot'; Name = 'Render'; File = 'src/wugnot.ts' }
+    @{ Realm = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'; Name = 'GetTab'; File = 'src/tavern-tab.ts' }
+  )
+  foreach ($binding in $bindings) {
+    & .\node_modules\.bin\typeglass.cmd generate --rpc $env:TYPEGLASS_RPC_URL --realm $binding.Realm --function $binding.Name --out $binding.File
+    if ($LASTEXITCODE) { throw "CLI generation failed for $($binding.Name)" }
+  }
 
   @'
 import { OnyxClient } from "@typeglass/core";
+import { createClient as createPrecisionClient } from "./precision.js";
+import { createClient as createWugnotClient } from "./wugnot.js";
 import { createClient, type Tab } from "./tavern-tab.js";
+
+export async function readScalars(rpcUrl: string): Promise<{ precision: bigint; balance: string }> {
+  const rpc = new OnyxClient(rpcUrl);
+  return {
+    precision: await createPrecisionClient(rpc).PrecisionSample(),
+    balance: await createWugnotClient(rpc).Render("balance/g1tr3r5x6xtq0k664z654z75f5ylwz94pluy3jn6"),
+  };
+}
 
 export async function readTab(rpcUrl: string): Promise<Tab> {
   const client = createClient(new OnyxClient(rpcUrl));
@@ -97,13 +115,18 @@ export async function readTab(rpcUrl: string): Promise<Tab> {
 
   @'
 import assert from "node:assert/strict";
-import { readTab } from "./dist/smoke.js";
+import { readScalars, readTab } from "./dist/smoke.js";
 
 const rpc = process.env.TYPEGLASS_RPC_URL;
 const fetchOnyx = globalThis.fetch;
 const status = await fetchOnyx(new URL("/status", rpc), { signal: AbortSignal.timeout(20_000) });
 assert.equal(status.status, 200);
 assert.equal((await status.json()).result.node_info.network, "onyx-1");
+const { precision, balance } = await readScalars(rpc);
+assert.equal(precision, 9007199254740993n);
+assert.equal(balance, "0");
+console.log("PrecisionSample =", precision);
+console.log("Render =", JSON.stringify(balance));
 const commits = [];
 globalThis.fetch = async (url, init) => {
   const response = await fetchOnyx(url, init);
@@ -147,10 +170,17 @@ console.dir(tab, { depth: null });
 }
 ```
 
-The December 7, 2026 replay passed on `onyx-1` at committed height `1680299`.
-It returned tab `1n`, **Gnome Tavern Demo**, two members including Bob, an
-expense with amount `3000000n` and remainder `0n`, and a settlement of
-`1500000n`.
+On December 7, 2026, all three generated bindings compiled in strict mode.
+The live consumer returned these results on `onyx-1`.
+
+- `PrecisionSample()` returned exactly `9007199254740993n`.
+- wugnot `Render` returned the string `"0"` for the balance path above.
+- `GetTab(1n)` returned **Gnome Tavern Demo** at committed height `1680437`.
+  The full record matched, including both members, an expense with amount
+  `3000000n` and remainder `0n`, and a settlement of `1500000n`.
+
+The first run exhausted the Tavern Tab retry limit as Onyx advanced. The
+compiled consumer passed on a rerun from the same fresh project.
 
 ### Historical reads
 

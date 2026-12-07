@@ -47,48 +47,53 @@ function stubMetadata(
   fieldType: Record<string, unknown>,
   parameterType = "int64",
 ) {
-  const replies = new Map<string, unknown>([
-    [
-      "vm/qfuncs " + realm,
+  stubMetadataReplies(
+    new Map<string, unknown>([
       [
-        {
-          FuncName: functionName,
-          Params: [{ Name: "id", Type: parameterType }],
-          Results: [{ Name: ".res.0", Type: "struct{...}" }],
-        },
-      ],
-    ],
-    [
-      "vm/qdoc " + realm,
-      {
-        package_path: realm,
-        funcs: [
+        "vm/qfuncs " + realm,
+        [
           {
-            name: functionName,
-            type: "",
-            params: [{ type: parameterType }],
-            results: [{ type: "Catalog" }],
+            FuncName: functionName,
+            Params: [{ Name: "id", Type: parameterType }],
+            Results: [{ Name: ".res.0", Type: "struct{...}" }],
           },
         ],
-        types: [{ name: "Catalog", alias: false, kind: "struct" }],
-      },
-    ],
-    [
-      "vm/qtype_json " + rootTypeId,
-      {
-        typeid: rootTypeId,
-        type: {
-          "@type": "/gno.DeclaredType",
-          PkgPath: realm,
-          Name: "Catalog",
-          Base: {
-            "@type": "/gno.StructType",
-            Fields: [{ Name: "ID", Type: fieldType }],
+      ],
+      [
+        "vm/qdoc " + realm,
+        {
+          package_path: realm,
+          funcs: [
+            {
+              name: functionName,
+              type: "",
+              params: [{ type: parameterType }],
+              results: [{ type: "Catalog" }],
+            },
+          ],
+          types: [{ name: "Catalog", alias: false, kind: "struct" }],
+        },
+      ],
+      [
+        "vm/qtype_json " + rootTypeId,
+        {
+          typeid: rootTypeId,
+          type: {
+            "@type": "/gno.DeclaredType",
+            PkgPath: realm,
+            Name: "Catalog",
+            Base: {
+              "@type": "/gno.StructType",
+              Fields: [{ Name: "ID", Type: fieldType }],
+            },
           },
         },
-      },
-    ],
-  ]);
+      ],
+    ]),
+  );
+}
+
+function stubMetadataReplies(replies: ReadonlyMap<string, unknown>) {
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     const { id, method, params } = JSON.parse(String(init.body));
     expect(method).toBe("abci_query");
@@ -173,7 +178,7 @@ test("reports discovery errors without creating output", async () => {
 });
 
 test("shows field and parameter diagnostics and preserves existing output", async () => {
-  stubMetadata({ "@type": "/gno.MapType" }, "string");
+  stubMetadata({ "@type": "/gno.MapType" }, "bool");
   const target = await outputFile();
   await mkdir(dirname(target));
   await writeFile(target, "existing client");
@@ -186,7 +191,66 @@ test("shows field and parameter diagnostics and preserves existing output", asyn
     expect.stringMatching(/Catalog > ID.*\/gno.MapType/),
   );
   expect(output.error).toHaveBeenCalledWith(
-    expect.stringMatching(/Read > parameter > id.*string/),
+    expect.stringMatching(/Read > parameter > id.*bool/),
   );
   expect(await readFile(target, "utf8")).toBe("existing client");
+});
+
+test.each([
+  ["string", "string", "string", "encodeStringArgument(id)"],
+  ["int64", "int64", "bigint", "encodeInt64Argument(id)"],
+])(
+  "generates a %s binding from signature metadata alone",
+  async (type, parameter, tsType, encoder) => {
+    stubMetadataReplies(
+      new Map([
+        [
+          "vm/qfuncs " + realm,
+          [
+            {
+              FuncName: functionName,
+              Params: [{ Name: "id", Type: parameter }],
+              Results: [{ Name: ".res.0", Type: type }],
+            },
+          ],
+        ],
+      ]),
+    );
+    const target = await outputFile();
+    const output = { log: vi.fn(), error: vi.fn() };
+    expect(await run(args(target), output)).toBe(0);
+    const generated = await readFile(target, "utf8");
+    expect(generated).toContain(
+      "async Read(id: " + tsType + "): Promise<" + tsType + ">",
+    );
+    expect(generated).toContain(encoder);
+    expect(generated).toContain(
+      "rpc.qevalScalar(expression, " + JSON.stringify(type) + ")",
+    );
+    expect(output.error).not.toHaveBeenCalled();
+  },
+);
+
+test("gives a clear diagnostic for an unsupported number of results", async () => {
+  stubMetadataReplies(
+    new Map([
+      [
+        "vm/qfuncs " + realm,
+        [
+          {
+            FuncName: functionName,
+            Params: null,
+            Results: null,
+          },
+        ],
+      ],
+    ]),
+  );
+  const target = await outputFile();
+  const output = { log: vi.fn(), error: vi.fn() };
+  expect(await run(args(target), output)).toBe(1);
+  expect(output.error).toHaveBeenCalledWith(
+    expect.stringMatching(/unsupported-type.*Read has 0 results.*exactly one/),
+  );
+  await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
 });

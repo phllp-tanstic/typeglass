@@ -1,9 +1,14 @@
 import { OnyxError } from "./errors.js";
-import { resolveNamedResult, type NamedResultSchema } from "./named-types.js";
+import {
+  resolveNamedResult,
+  selectSignature,
+  type NamedResultSchema,
+} from "./named-types.js";
 import { decodeStructured, type StructuredRead } from "./structured.js";
 import { decodeBase64, isRecord, readInlineString, readInt64 } from "./wire.js";
 
 export { OnyxError, type OnyxErrorKind } from "./errors.js";
+export { encodeStringArgument } from "./wire.js";
 export {
   encodeInt64Argument,
   type StructuredRead,
@@ -36,6 +41,15 @@ export interface FunctionSignature {
 }
 
 export type Scalar = string | bigint;
+export type ScalarResultType = "string" | "int64";
+
+export interface ScalarResultSchema {
+  readonly realmPath: string;
+  readonly signature: FunctionSignature;
+  readonly scalarType: ScalarResultType;
+}
+
+export type ResultSchema = NamedResultSchema | ScalarResultSchema;
 
 export interface OnyxClientOptions {
   /** Deadline for receiving the response body, in milliseconds. Defaults to 20,000. */
@@ -94,13 +108,58 @@ export class OnyxClient {
     realmPath: string,
     functionName: string,
   ): Promise<NamedResultSchema> {
-    const signatures = await this.qfuncs(realmPath);
-    return resolveNamedResult(
-      realmPath,
+    const signature = selectSignature(
       functionName,
-      signatures,
-      (path, input) => this.#query(path, input),
+      await this.qfuncs(realmPath),
     );
+    return resolveNamedResult(realmPath, signature, (path, input) =>
+      this.#query(path, input),
+    );
+  }
+
+  /** Discover a scalar result or resolve the named struct schema for a callable read. */
+  async discoverResult(
+    realmPath: string,
+    functionName: string,
+  ): Promise<ResultSchema> {
+    const signature = selectSignature(
+      functionName,
+      await this.qfuncs(realmPath),
+    );
+    if (signature.results.length !== 1) {
+      throw new OnyxError(
+        "unsupported-type",
+        functionName +
+          " has " +
+          signature.results.length +
+          " results; client generation requires exactly one",
+      );
+    }
+    const type = signature.results[0].type;
+    if (type === "string" || type === "int64")
+      return { realmPath, signature, scalarType: type };
+    try {
+      return await resolveNamedResult(realmPath, signature, (path, input) =>
+        this.#query(path, input),
+      );
+    } catch (error) {
+      if (
+        error instanceof OnyxError &&
+        (error.kind === "unsupported-type" || error.kind === "unresolved-type")
+      ) {
+        throw new OnyxError(
+          "unsupported-type",
+          "Cannot generate " +
+            functionName +
+            " with result " +
+            JSON.stringify(type) +
+            "; expected string, int64, or a locally declared struct. " +
+            error.message,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
   }
 
   /** Evaluate a fully qualified Gno expression and decode its scalar results in order. */
@@ -113,6 +172,30 @@ export class OnyxClient {
       );
     }
     return payload.results.map(decodeScalar);
+  }
+
+  /** Decode and verify the single scalar result promised by a discovered signature. */
+  qevalScalar(expression: string, type: "string"): Promise<string>;
+  qevalScalar(expression: string, type: "int64"): Promise<bigint>;
+  async qevalScalar(
+    expression: string,
+    type: ScalarResultType,
+  ): Promise<Scalar> {
+    if (type !== "string" && type !== "int64") {
+      throw new OnyxError(
+        "unsupported-type",
+        "Unsupported scalar result type " + type,
+      );
+    }
+    const values = await this.qeval(expression);
+    const expected = type === "int64" ? "bigint" : "string";
+    if (values.length !== 1 || typeof values[0] !== expected) {
+      throw new OnyxError(
+        "malformed-value",
+        "Expected exactly one " + type + " result",
+      );
+    }
+    return values[0];
   }
 
   /** Read a named result within one observed application commit. */

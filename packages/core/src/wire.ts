@@ -1,5 +1,17 @@
 import { OnyxError } from "./errors.js";
 
+/** Encode a Unicode string as one interpreted Gno string literal. */
+export function encodeStringArgument(value: string): string {
+  if (typeof value !== "string" || !value.isWellFormed()) {
+    throw new TypeError(
+      "Gno string arguments must be well-formed Unicode strings",
+    );
+  }
+  return JSON.stringify(value)
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

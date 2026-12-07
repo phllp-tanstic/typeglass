@@ -1,8 +1,8 @@
 import { OnyxError } from "./errors.js";
+import type { ResultSchema } from "./index.js";
 import {
   gnoIdentifier,
   packagePathPattern,
-  type NamedResultSchema,
   type TypeSchema,
 } from "./named-types.js";
 
@@ -21,7 +21,7 @@ export class ClientEmissionError extends OnyxError {
   constructor(readonly diagnostics: readonly DeclarationDiagnostic[]) {
     super(
       "unsupported-type",
-      "Client generation requires int64 parameters and a supported result schema",
+      "Client generation requires string or int64 parameters and a supported result schema",
       { cause: diagnostics },
     );
     this.name = "ClientEmissionError";
@@ -39,6 +39,10 @@ const primitiveTypes = new Map<string, string>(
 const parameterCodes = new Map<string, string>(
   primitives.map(({ gno, code }) => [gno, code]),
 );
+const argumentEncoders = new Map([
+  ["int64", "encodeInt64Argument"],
+  ["string", "encodeStringArgument"],
+]);
 
 const identifier = /^[$_\p{ID_Start}][$\p{ID_Continue}]*$/u;
 const reserved = new Set(
@@ -54,26 +58,31 @@ const reserved = new Set(
 
 /** Emit an ambient module from a named result schema and report lossy mappings. */
 export function emitTypeScriptDeclarations(
-  schema: NamedResultSchema,
+  schema: ResultSchema,
 ): TypeScriptDeclarations {
   return emit(schema, "declarations");
 }
 
-/** Generate an async client for a supported named result and int64 parameters. */
+/** Generate an async client for a supported scalar or named result. */
 export function emitTypeScriptClient(
-  schema: NamedResultSchema,
+  schema: ResultSchema,
 ): TypeScriptDeclarations {
   return emit(schema, "client");
 }
 
 function emit(
-  schema: NamedResultSchema,
+  schema: ResultSchema,
   output: "declarations" | "client",
 ): TypeScriptDeclarations {
   const diagnostics: DeclarationDiagnostic[] = [];
-  const definitions = new Map(schema.types.map((type) => [type.typeId, type]));
+  const named = "rootTypeId" in schema;
+  const definitions = new Map(
+    (named ? schema.types : []).map((type) => [type.typeId, type]),
+  );
   const reachable = new Set<string>();
-  const root: TypeSchema = { kind: "named", typeId: schema.rootTypeId };
+  const root: TypeSchema = named
+    ? { kind: "named", typeId: schema.rootTypeId }
+    : parameterType(schema.scalarType);
   const params = schema.signature.params.map(({ type }) => parameterType(type));
   visit(root);
   params.forEach(visit);
@@ -83,7 +92,7 @@ function emit(
     output === "client"
       ? [
           "createClient",
-          "encodeInt64Argument",
+          ...argumentEncoders.values(),
           "NamedResultSchema",
           "OnyxClient",
           "Promise",
@@ -92,9 +101,12 @@ function emit(
       : [],
   );
   const functionName = allocateName(schema.signature.name, exportNames);
-  const ids = [...reachable].sort();
-  const rootFirst = ids.filter((id) => id !== schema.rootTypeId);
-  if (reachable.has(schema.rootTypeId)) rootFirst.unshift(schema.rootTypeId);
+  const rootFirst = [...reachable].sort();
+  if (named) {
+    const rootIndex = rootFirst.indexOf(schema.rootTypeId);
+    rootFirst.splice(rootIndex, 1);
+    rootFirst.unshift(schema.rootTypeId);
+  }
   for (const id of rootFirst) {
     const definition = definitions.get(id);
     if (definition) names.set(id, allocateName(definition.name, exportNames));
@@ -108,25 +120,35 @@ function emit(
     );
   }
   const parameterNames = new Set(
-    output === "client" ? ["rpc", "schema", "result", "expression"] : [],
+    output === "client"
+      ? ["rpc", "schema", "result", "expression", ...argumentEncoders.values()]
+      : [],
   );
-  const bindings: string[] = [];
+  const encoderImports = new Set<string>();
+  const args: string[] = [];
   const parameters = schema.signature.params.map(
     ({ name, type: gnoType }, index) => {
       const binding = allocateName(name || "arg" + (index + 1), parameterNames);
-      bindings.push(binding);
       const path = [schema.signature.name, "parameter", binding];
-      const type =
-        output === "client" && gnoType !== "int64"
-          ? unknown(
+      if (output === "client") {
+        const encoder = argumentEncoders.get(gnoType);
+        if (!encoder) {
+          return (
+            binding +
+            ": " +
+            unknown(
               "unsupported-type",
               path,
               "Gno parameter type " +
                 gnoType +
-                " cannot be encoded; expected int64",
+                " cannot be encoded; expected string or int64",
             )
-          : render(params[index], path, "");
-      return binding + ": " + type;
+          );
+        }
+        encoderImports.add(encoder);
+        args.push(encoder + "(" + binding + ")");
+      }
+      return binding + ": " + render(params[index], path, "");
     },
   );
   const result = render(root, [schema.signature.name, "result"], "");
@@ -136,10 +158,12 @@ function emit(
       "export declare function " + signature + ": " + result + ";",
     );
   } else {
-    const rootDefinition = definitions.get(schema.rootTypeId);
+    const realmPath = named
+      ? definitions.get(schema.rootTypeId)?.packagePath
+      : schema.realmPath;
     if (
-      !rootDefinition ||
-      !packagePathPattern.test(rootDefinition.packagePath) ||
+      !realmPath ||
+      !packagePathPattern.test(realmPath) ||
       !gnoIdentifier.test(schema.signature.name)
     ) {
       throw new OnyxError(
@@ -148,25 +172,35 @@ function emit(
       );
     }
     if (diagnostics.length) throw new ClientEmissionError(diagnostics);
-    const target = quote(
-      rootDefinition.packagePath + "." + schema.signature.name + "(",
-    );
-    const args = bindings
-      .map((binding) => "encodeInt64Argument(" + binding + ")")
-      .join(", ");
-    const embeddedSchema = {
-      signature: schema.signature,
-      rootTypeId: schema.rootTypeId,
-      types: [...names.keys()].map((id) => definitions.get(id)),
-    };
+    const target = quote(realmPath + "." + schema.signature.name + "(");
+    const imports = [...encoderImports, "type OnyxClient"];
+    if (named) {
+      imports.push("type NamedResultSchema");
+      const embeddedSchema = {
+        signature: schema.signature,
+        rootTypeId: schema.rootTypeId,
+        types: [...names.keys()].map((id) => definitions.get(id)),
+      };
+      declarations.push(
+        "const schema: NamedResultSchema = " +
+          JSON.stringify(embeddedSchema, null, 2) +
+          ";",
+      );
+    }
     declarations.unshift(
-      'import { encodeInt64Argument, type NamedResultSchema, type OnyxClient } from "@typeglass/core";',
+      "import { " + imports.join(", ") + ' } from "@typeglass/core";',
     );
-    declarations.push(
-      "const schema: NamedResultSchema = " +
-        JSON.stringify(embeddedSchema, null, 2) +
-        ";",
-    );
+    const body = named
+      ? [
+          "      const result = await rpc.qevalStructured(expression, schema);",
+          "      // The shared decoder validated the value against the schema used to emit this type.",
+          "      return result.value as " + result + ";",
+        ]
+      : [
+          "      return rpc.qevalScalar(expression, " +
+            quote(schema.scalarType) +
+            ");",
+        ];
     declarations.push(
       [
         "export function createClient(rpc: OnyxClient) {",
@@ -175,11 +209,9 @@ function emit(
         "      const expression = " +
           target +
           " + [" +
-          args +
+          args.join(", ") +
           '].join(", ") + ")";',
-        "      const result = await rpc.qevalStructured(expression, schema);",
-        "      // The shared decoder validated the value against the schema used to emit this type.",
-        "      return result.value as " + result + ";",
+        ...body,
         "    },",
         "  };",
         "}",

@@ -8,7 +8,7 @@ import {
   OnyxClient,
   OnyxError,
   type DeclarationDiagnostic,
-  type NamedResultSchema,
+  type ResultSchema,
   type TypeScriptDeclarations,
 } from "@typeglass/core";
 
@@ -60,9 +60,9 @@ export async function run(
   }
 
   const { client, realm, functionName, out } = config;
-  let schema: NamedResultSchema;
+  let schema: ResultSchema;
   try {
-    schema = await client.discoverNamedResult(realm, functionName);
+    schema = await client.discoverResult(realm, functionName);
   } catch (error) {
     output.error(
       "Discovery failed for " +
