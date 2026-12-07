@@ -275,3 +275,89 @@ Member: Addr address (string), Name string
 queryPaths=vm/qfuncs,vm/qdoc,vm/qtype_json,vm/qtype_json,vm/qtype_json,vm/qtype_json
 observedUtc=2026-12-07T02:06:24.634Z
 ```
+
+## TypeScript declaration generation
+
+The built `emitTypeScriptDeclarations(schema)` API returns declaration source and
+diagnostics. The emitter orders the root first and sorts the other reachable
+definitions by type ID. It preserves field order and uses stable suffixes when
+generated names collide. Unsupported types become `unknown` with diagnostics
+that identify their schema location.
+
+On December 7, 2026, the Windows workspace passed lint, strict typecheck, all
+39 Vitest tests, and build. Live generation resolved `Tab`, `Member`, `Expense`,
+and `Settlement` on `onyx-1` at height `1679373` with zero emitter diagnostics.
+The strict consumer accepted `getTab(1n)`, rejected `getTab(1)`, and verified
+that `Tab.Members` is `Member[]` with string `Addr` and `Name` fields.
+
+Run the following from the repository root in PowerShell after `pnpm.cmd build`.
+It writes the `.d.ts` and the compile-only consumer to a temporary directory.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$scratch = Join-Path $env:TEMP ('typeglass-emit-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $scratch | Out-Null
+$env:TYPEGLASS_RPC_URL = 'https://rpc.onyx.testnets.gno.land:443'
+$env:TYPEGLASS_REALM = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'
+$env:TYPEGLASS_FUNCTION = 'GetTab'
+$env:TYPEGLASS_DECLARATION = Join-Path $scratch 'tavern-tab.d.ts'
+
+@'
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { emitTypeScriptDeclarations, OnyxClient } from "./packages/core/dist/index.js";
+
+const rpc = process.env.TYPEGLASS_RPC_URL;
+const status = await fetch(new URL("/status", rpc), { signal: AbortSignal.timeout(20_000) });
+assert.equal(status.status, 200);
+const { result } = await status.json();
+assert.equal(result.node_info.network, "onyx-1");
+const client = new OnyxClient(rpc);
+const schema = await client.discoverNamedResult(process.env.TYPEGLASS_REALM, process.env.TYPEGLASS_FUNCTION);
+const { source, diagnostics } = emitTypeScriptDeclarations(schema);
+assert.deepEqual(diagnostics, []);
+await writeFile(process.env.TYPEGLASS_DECLARATION, source);
+console.log("chain=" + result.node_info.network + " height=" + result.sync_info.latest_block_height);
+console.log("types=" + schema.types.map(({ name }) => name).join(",") + " diagnostics=" + diagnostics.length);
+console.log("observedUtc=" + new Date().toISOString());
+console.log(source.trimEnd());
+'@ | node --input-type=module -
+if ($LASTEXITCODE) { throw 'Live declaration generation failed' }
+
+$check = Join-Path $scratch 'consumer.ts'
+@'
+import type { GetTab, Member, Tab } from "./tavern-tab.js";
+
+declare const getTab: typeof GetTab;
+const tab = getTab(1n);
+// @ts-expect-error An ordinary number is rejected.
+getTab(1);
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+  (<T>() => T extends B ? 1 : 2) ? true : false;
+type Check<T extends true> = T;
+type Argument = Check<Equal<Parameters<typeof getTab>[0], bigint>>;
+type Return = Check<Equal<typeof tab, Tab>>;
+type Members = Check<Equal<typeof tab.Members, Member[]>>;
+type Addr = Check<Equal<Member["Addr"], string>>;
+type Name = Check<Equal<Member["Name"], string>>;
+'@ | Set-Content -LiteralPath $check -Encoding utf8
+
+pnpm.cmd exec tsc --strict --noEmit --target ES2024 --module NodeNext $check
+if ($LASTEXITCODE) { throw 'Strict consumer compilation failed' }
+'strictCompile=PASS'
+```
+
+Generated excerpt
+
+```ts
+export type Member = {
+  Addr: string;
+  Name: string;
+};
+
+export declare function GetTab(tabID: bigint): Tab;
+```
+
+The replay printed `types=Tab,Member,Expense,Settlement diagnostics=0` and
+`strictCompile=PASS` at `2026-12-07T02:18:48.497Z`.

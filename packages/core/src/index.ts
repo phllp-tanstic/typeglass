@@ -2,6 +2,11 @@ import { OnyxError } from "./errors.js";
 import { resolveNamedResult, type NamedResultSchema } from "./named-types.js";
 
 export { OnyxError, type OnyxErrorKind } from "./errors.js";
+export {
+  emitTypeScriptDeclarations,
+  type DeclarationDiagnostic,
+  type TypeScriptDeclarations,
+} from "./declarations.js";
 export type {
   NamedResultSchema,
   NamedTypeSchema,

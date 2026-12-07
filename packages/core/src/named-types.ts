@@ -16,6 +16,7 @@ export type TypeSchema =
   | { readonly kind: "primitive"; readonly code: string }
   | { readonly kind: "slice"; readonly element: TypeSchema }
   | { readonly kind: "named"; readonly typeId: string }
+  | { readonly kind: "unsupported"; readonly tag: string }
   | {
       readonly kind: "builtin";
       readonly name: string;
@@ -189,10 +190,8 @@ export async function resolveNamedResult(
         );
       }
       default:
-        throw new OnyxError(
-          "unsupported-type",
-          "Unsupported Gno schema tag " + tag,
-        );
+        if (!tag.startsWith("/gno.")) invalid("qtype_json type tag");
+        return { kind: "unsupported", tag };
     }
   }
 

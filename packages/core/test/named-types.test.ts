@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { OnyxClient } from "../src/index.js";
+import { emitTypeScriptDeclarations, OnyxClient } from "../src/index.js";
 
 const realm = "gno.land/r/example/catalog";
 const rootId = realm + ".Catalog";
@@ -197,6 +197,29 @@ test("preserves ABCI errors for a nested type whose schema is unavailable", asyn
 });
 
 const root = typeReply("Catalog", struct([]));
+
+test("preserves unsupported Gno field tags so the emitter can diagnose them", async () => {
+  stubQueries(
+    metadata(
+      typeReply(
+        "Catalog",
+        struct([{ Name: "Lookup", Type: { "@type": "/gno.MapType" } }]),
+      ),
+    ),
+  );
+
+  const schema = await client.discoverNamedResult(realm, "Read");
+  const emitted = emitTypeScriptDeclarations(schema);
+  expect(emitted.source).toContain("  Lookup: unknown;");
+  expect(emitted.diagnostics).toEqual([
+    {
+      code: "unsupported-type",
+      path: [rootId, "Lookup"],
+      detail: "/gno.MapType",
+    },
+  ]);
+});
+
 test.each([
   ["qdoc owner", root, { ...doc, package_path: realm + "/other" }],
   ["qdoc arity", root, { ...doc, funcs: [{ ...doc.funcs[1], results: [] }] }],
