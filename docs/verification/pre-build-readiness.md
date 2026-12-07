@@ -4,8 +4,8 @@ Assessment completed **December 7, 2026 (Africa/Lagos)**. Gate criteria and scop
 
 | Gate | Outcome |
 | --- | --- |
-| G0-16 · Environment | **PARTIAL.** Windows tools, clean-clone Gno test and lint, and the clean TypeScript workflow replay passed. A green GitHub-hosted CI run is pending an authorized push. |
-| G0-17 · Release destinations | **OPEN.** Public GitHub is verified and MIT is in the local tree. The owner confirmed Vercel access for Interact. npm authenticated as `phllp`, and `@phllp/typeglass` is a candidate. The final npm destination and access to `@phllp-tanstic` remain open. |
+| G0-16 · Environment | **PASS.** Windows tools, clean-clone Gno test and lint, the clean TypeScript workflow replay, and GitHub-hosted TypeScript CI passed. [Actions run 47718718702](https://github.com/phllp-tanstic/typeglass/actions/runs/47718718702) |
+| G0-17 · Release destinations | **OPEN.** Public GitHub is verified and MIT is in the tree. The owner confirmed Vercel access for Interact. npm authenticated as `phllp`, and `@phllp/typeglass` is the provisional npm destination. Publication is pending. |
 | G0-18 · Schedule | **OWNER CONFIRMED.** The owner confirmed availability and is managing the schedule. The backward plan and blueprint cut order remain the planning record. |
 
 **G0 stays open.** The blueprint requires all critical checks to pass and every gate item to have a recorded pass or fallback, with no unresolved failures. This check establishes the current environment and release gaps. It records no new fallback.
@@ -61,7 +61,7 @@ The browser smoke used Node with `require("playwright-core")` from the spike dir
 
 ### Pinned workspace replay
 
-On December 7, 2026, a fresh Windows PowerShell clone of the original setup commit `2df4c34` passed the workflow commands on Node `24.16.0` and pnpm `12.5.1`. The replay below uses the corresponding setup commit in the publication history. The workspace pins TypeScript `5.9.3`, ESLint `10.16.0`, typescript-eslint `8.74.0`, Prettier `3.8.1`, and Vitest `4.1.0`. The private core package and its test exercise setup only.
+On December 7, 2026, a fresh Windows PowerShell clone of the original setup commit `2df4c34` passed the workflow commands on Node `24.16.0` and pnpm `12.5.1`. The replay below uses the corresponding setup commit in the publication history. The workspace pins TypeScript `5.9.3`, ESLint `10.16.0`, typescript-eslint `8.74.0`, Prettier `3.8.1`, and Vitest `4.1.0`. At that setup commit, the private core package and its test exercised workspace setup.
 
 | Command | Exit | Evidence |
 | --- | --- | --- |
@@ -105,16 +105,16 @@ if (!(Test-Path -LiteralPath 'packages/core/dist/index.d.ts')) { throw 'Missing 
 if (git status --porcelain) { throw 'Checkout changed during verification' }
 ```
 
-The [TypeScript workflow](../../.github/workflows/typescript.yml) is committed locally and is configured for push and pull request events on a GitHub-hosted Windows runner. Hosted execution is pending an authorized push. The existing Playwright smoke remains separate from the product checkout. Repository browser tests await Interact.
+The TypeScript CI workflow ran on a GitHub-hosted Windows runner after the push to `main` at `3eb0b105b86372f42eb77e3da5ac511a0af91c8e`. Run `47718718702` completed successfully on December 7 at 00:52 WAT. The `verify` job passed frozen install, lint, strict typecheck, Vitest, and build. The existing Playwright smoke remains separate from the product checkout. Repository browser tests await Interact. [TypeScript workflow](../../.github/workflows/typescript.yml) · [Actions run 47718718702](https://github.com/phllp-tanstic/typeglass/actions/runs/47718718702)
 
 ## G0-17 — Release destinations
 
 | Destination | Evidence and owner action |
 | --- | --- |
-| GitHub | Public `phllp-tanstic/typeglass` matches the local remote. The public API reports `private: false` and public `main` at `dc090acb15f1a6c755afa9d4aa2609773ed735e7`. Release commits require a later authorized push and a public checkout check. [Repository](https://github.com/phllp-tanstic/typeglass) · [Public API](https://api.github.com/repos/phllp-tanstic/typeglass) |
-| npm | The owner confirmed username `phllp`, and `npm.cmd whoami --registry https://registry.npmjs.org/` returned `phllp` with exit 0. npm assigns each account its matching personal scope. A read-only registry lookup for `@phllp/typeglass` returned HTTP 404 with `Not found`. It is a candidate under the authenticated account's personal scope. The package-access list query for `phllp` succeeded, and a query for the `phllp` role in the `phllp-tanstic` organization returned `E404`. Control of `@phllp-tanstic` remains unverified. Package publishing remains untested. [Personal candidate lookup](https://registry.npmjs.org/@phllp%2ftypeglass) · [npm scope rules](https://docs.npmjs.com/about-scopes/) |
+| GitHub | Public `phllp-tanstic/typeglass` matches the local remote. The Actions API confirms a successful push run on public `main` at `3eb0b10`. [Repository](https://github.com/phllp-tanstic/typeglass) · [Public run API](https://api.github.com/repos/phllp-tanstic/typeglass/actions/runs/47718718702) |
+| npm | The owner confirmed username `phllp`, and `npm.cmd whoami --registry https://registry.npmjs.org/` returned `phllp` with exit 0. `@phllp/typeglass` is the provisional destination under the authenticated account's personal scope. A read-only registry lookup returned HTTP 404 with `Not found`. The package-access list query for `phllp` succeeded, and a query for the `phllp` role in the `phllp-tanstic` organization returned `E404`. Control of `@phllp-tanstic` remains unverified. Publication and proof of publish access are pending. [Provisional package lookup](https://registry.npmjs.org/@phllp%2ftypeglass) · [npm scope rules](https://docs.npmjs.com/about-scopes/) |
 | Interact hosting | The owner selected **Vercel** and confirmed access for Interact. This is owner-confirmed evidence. The previous CLI check rejected its saved credential. Repository import and deployment were outside this check. [Vercel GitHub import permissions](https://vercel.com/docs/git/vercel-for-github) |
-| License | **MIT** is selected and the standard text is in the [root LICENSE](../../LICENSE), with owner-approved attribution `Copyright (c) 2026 phllp-tanstic`. GitHub license detection awaits an authorized push. [MIT text](https://spdx.org/licenses/MIT.html) |
+| License | **MIT** is selected and the standard text is in the root LICENSE, with owner-approved attribution `Copyright (c) 2026 phllp-tanstic`. [Root LICENSE](../../LICENSE) · [MIT text](https://spdx.org/licenses/MIT.html) |
 
 Typeglass remains the approved name. The exact-name software collision, incomplete trademark coverage, and unverified npm scope remain in the naming record. [Naming decision](hackathon-and-name-checks.md)
 
@@ -139,7 +139,7 @@ The critical path is workspace and CI → live schema and code generation → Re
 
 ## Remaining decisions and evidence limits
 
-- Run the TypeScript workflow on GitHub after an authorized push and record its result.
-- Select the final npm destination. Verify access to `@phllp-tanstic` if that scope is selected.
+- Confirm the final npm destination. `@phllp/typeglass` is provisional, with publication pending. Verify access to `@phllp-tanstic` if that scope is selected.
 - Review the authenticated DoraHacks form. Exact fields, validation, and video limits remain unverified. [Public submission requirements](hackathon-and-name-checks.md)
+- Trademark coverage remains incomplete. [Naming decision](hackathon-and-name-checks.md)
 - Carry forward the authorization evidence at its tested scope. G0-9 passed locally for caller and payable checks and preserved application state after rejection. Live rejection and bank-balance rollback remain unverified. G0-10 verified address-based ownership with a live read and registry publish/update with local tests. Live two-account registry enforcement remains pending. The existing live precision realm and Adena deposit establish their specific checks. [Caller and payable evidence](gno-caller-and-payable-checks.md) · [Namespace ownership](gno-namespace-ownership.md) · [Precision realm](first-realm-onyx.md) · [Adena receipt](onyx-adena-deposit.md)

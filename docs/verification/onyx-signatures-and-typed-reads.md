@@ -185,3 +185,72 @@ $members = @(
 ConvertTo-Json -InputObject $members -Depth 5 -Compress
 "observedUtc=$([DateTime]::UtcNow.ToString('o'))"
 ```
+
+## Built core smoke
+
+On December 7, 2026, the Windows workspace passed frozen install, lint, strict
+typecheck, Vitest (21 tests), and build with Node `24.16.0` and pnpm `12.5.1`.
+The smoke imported the emitted JavaScript and used read-only Onyx queries.
+
+From the repository root in PowerShell with the pinned tools on PATH, build and
+verify the workspace.
+
+```powershell
+pnpm.cmd install --frozen-lockfile
+if ($LASTEXITCODE) { throw 'Frozen install failed' }
+foreach ($task in 'lint','typecheck','test','build') {
+  pnpm.cmd $task
+  if ($LASTEXITCODE) { throw "$task failed" }
+}
+```
+
+Run the live smoke.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$env:TYPEGLASS_RPC_URL = 'https://rpc.onyx.testnets.gno.land:443'
+@'
+import assert from "node:assert/strict";
+import { OnyxClient } from "./packages/core/dist/index.js";
+
+const rpc = process.env.TYPEGLASS_RPC_URL;
+const status = await fetch(new URL("/status", rpc), {
+  signal: AbortSignal.timeout(20_000),
+});
+assert.equal(status.status, 200);
+const { result } = await status.json();
+assert.equal(result.node_info.network, "onyx-1");
+console.log(`chain=${result.node_info.network} height=${result.sync_info.latest_block_height}`);
+
+const client = new OnyxClient(rpc);
+const realm = "gno.land/r/g1tr3r5x6xtq0k664z654z75f5ylwz94pluy3jn6/verification";
+const precision = (await client.qfuncs(realm)).find(({ name }) => name === "PrecisionSample");
+assert.deepEqual(precision, {
+  name: "PrecisionSample",
+  params: [],
+  results: [{ name: ".res.0", type: "int64" }],
+});
+console.log("qfuncs=" + JSON.stringify(precision));
+
+const integers = await client.qeval(realm + ".PrecisionSample()");
+assert.deepEqual(integers, [9007199254740993n]);
+console.log("PrecisionSample =", integers[0], "(" + typeof integers[0] + ")");
+
+const address = realm.split("/")[2];
+const strings = await client.qeval('gno.land/r/gnoland/wugnot.Render("balance/' + address + '")');
+assert.deepEqual(strings, ["0"]);
+console.log("wugnot Render =", JSON.stringify(strings[0]), "(" + typeof strings[0] + ")");
+console.log("observedUtc=" + new Date().toISOString());
+'@ | node --input-type=module -
+if ($LASTEXITCODE) { throw "Typeglass live smoke failed with exit $LASTEXITCODE" }
+```
+
+The assertions passed with this output.
+
+```text
+chain=onyx-1 height=1677159
+qfuncs={"name":"PrecisionSample","params":[],"results":[{"name":".res.0","type":"int64"}]}
+PrecisionSample = 9007199254740993n (bigint)
+wugnot Render = "0" (string)
+observedUtc=2026-12-07T00:01:42.503Z
+```
