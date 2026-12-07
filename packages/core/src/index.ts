@@ -513,7 +513,7 @@ function decodeScalar(entry: unknown, index: number): Scalar {
     case "16":
       return readInlineString(entry.V, "Result " + index);
     case "1024":
-      return readInt64(entry.N, "Result " + index);
+      return readInt64(entry, "Result " + index);
     default:
       if (typeof entry.T.value !== "string" || !/^\d+$/.test(entry.T.value)) {
         throw new OnyxError(

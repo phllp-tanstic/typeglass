@@ -102,10 +102,7 @@ export async function decodeStructured(
             path + ": Gno primitive kind " + type.code,
           );
         }
-        if (node.V != null)
-          malformed(path, "unexpected inline payload for numeric value");
-        // Amino elides the zero-filled numeric field in persisted objects.
-        const value = node.N === undefined ? 0n : readInt64(node.N, path);
+        const value = readInt64(node, path);
         if (type.code === "1024") return value;
         if (value !== 0n && value !== 1n)
           malformed(path, "invalid boolean payload");

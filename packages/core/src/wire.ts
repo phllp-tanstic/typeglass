@@ -23,7 +23,16 @@ export function decodeBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-export function readInt64(value: unknown, path: string): bigint {
+export function readInt64(node: Record<string, unknown>, path: string): bigint {
+  if (node.V != null) {
+    throw new OnyxError(
+      "malformed-value",
+      path + ": unexpected inline payload for numeric value",
+    );
+  }
+  // Gno's Amino encoder omits the all-zero [8]byte numeric field.
+  if (!Object.hasOwn(node, "N")) return 0n;
+  const value = node.N;
   let bytes: Uint8Array;
   try {
     if (typeof value !== "string") throw new Error("Expected a base64 string");

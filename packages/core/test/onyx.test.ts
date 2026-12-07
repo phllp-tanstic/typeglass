@@ -65,6 +65,20 @@ test("encodes an untrusted string as exactly one Gno literal", () => {
   expect(() => encodeStringArgument(1 as unknown as string)).toThrow(TypeError);
 });
 
+test("decodes the Onyx catalog Count response with omitted int64 zero", async () => {
+  mockFetch(
+    success({
+      results: [{ T: { "@type": "/gno.PrimitiveType", value: "1024" } }],
+    }),
+  );
+  await expect(
+    client.qevalScalar(
+      "gno.land/r/g1tr3r5x6xtq0k664z654z75f5ylwz94pluy3jn6/catalog/v0.Count()",
+      "int64",
+    ),
+  ).resolves.toBe(0n);
+});
+
 test("discovers function signatures with the documented ABCI request", async () => {
   const fetch = mockFetch(
     success([
@@ -122,6 +136,7 @@ test("encodes UTF-8 expressions and decodes inline strings and signed int64s in 
         { T: int64Type, N: "/////////38=" },
         { T: int64Type, N: "AAAAAAAAAIA=" },
         { T: int64Type, N: "//////////8=" },
+        { T: int64Type, N: "AAAAAAAAAAA=" },
       ],
     }),
   );
@@ -134,6 +149,7 @@ test("encodes UTF-8 expressions and decodes inline strings and signed int64s in 
     9223372036854775807n,
     -9223372036854775808n,
     -1n,
+    0n,
   ]);
   expect(fetch.mock.calls[0][1]?.body).toBe(
     JSON.stringify({
@@ -159,6 +175,30 @@ test.each([
     { T: int64Type, N: "!!!!!!!!" },
     "malformed-value",
     /int64 base64/,
+  ],
+  [
+    "null int64 payload",
+    { T: int64Type, N: null },
+    "malformed-value",
+    /int64 base64/,
+  ],
+  [
+    "numeric int64 payload",
+    { T: int64Type, N: 0 },
+    "malformed-value",
+    /int64 base64/,
+  ],
+  [
+    "empty explicit int64 payload",
+    { T: int64Type, N: "" },
+    "malformed-value",
+    /eight bytes/,
+  ],
+  [
+    "inline value with an int64 tag",
+    { T: int64Type, V: { "@type": "/gno.StringValue", value: "0" } },
+    "malformed-value",
+    /unexpected inline payload/,
   ],
   [
     "missing inline tag",
