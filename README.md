@@ -21,3 +21,141 @@ const [supply] = await client.qeval(`${realm}.TotalSupply()`);
 `OnyxError.kind` for handling by the caller.
 
 [Build and replay the live Onyx smoke](docs/verification/onyx-signatures-and-typed-reads.md#built-core-smoke).
+
+Use `client.discoverNamedResult(realmPath, functionName)` to resolve the schema
+of a function with a single locally declared struct result using RPC metadata
+alone. It returns the signature, the root type ID, and named definitions with
+field types linked by ID. [Replay named-type discovery on Onyx](docs/verification/onyx-type-discovery.md#built-core-smoke).
+
+Pass the result to `emitTypeScriptDeclarations(schema)` to generate `.d.ts`
+source and diagnostics for unsupported types. [Generate and compile declarations from Onyx metadata](docs/verification/onyx-type-discovery.md#typescript-declaration-generation).
+
+## Generate a client with the CLI
+
+`typeglass generate --rpc <url> --realm <path> --function <name> --out <file>`
+generates a callable TypeScript client from RPC metadata. Use `typeglass --help`
+for usage. The CLI prints unsupported-type diagnostics to stderr and exits
+nonzero on failure. It replaces the output only after generation succeeds.
+
+### Windows quickstart from local packages
+
+Run these commands from the repository root in PowerShell with the pinned
+Node and pnpm versions on PATH. The replay packs the built workspace packages,
+installs them offline in a fresh project, and runs the installed CLI against
+Onyx. It then compiles the generated client in strict mode and checks the full
+Tavern Tab record through `await client.GetTab(1n)`.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+pnpm.cmd install --frozen-lockfile
+if ($LASTEXITCODE) { throw 'Workspace install failed' }
+pnpm.cmd build
+if ($LASTEXITCODE) { throw 'Workspace build failed' }
+
+$repo = (Get-Location).Path
+$tsc = Join-Path $repo 'node_modules/typescript/bin/tsc'
+$scratch = Join-Path $env:TEMP ('typeglass-consumer-' + [guid]::NewGuid())
+$artifacts = Join-Path $scratch 'packages'
+$consumer = Join-Path $scratch 'consumer'
+$cache = Join-Path $scratch 'npm-cache'
+New-Item -ItemType Directory -Path $artifacts, $consumer | Out-Null
+
+pnpm.cmd -C packages/core pack --pack-destination $artifacts
+if ($LASTEXITCODE) { throw 'Core pack failed' }
+pnpm.cmd -C packages/cli pack --pack-destination $artifacts
+if ($LASTEXITCODE) { throw 'CLI pack failed' }
+$core = Join-Path $artifacts 'typeglass-core-0.0.0.tgz'
+$cli = Join-Path $artifacts 'typeglass-cli-0.0.0.tgz'
+
+Push-Location $consumer
+try {
+  '{"name":"typeglass-consumer","version":"0.0.0","private":true,"type":"module"}' |
+    Set-Content -LiteralPath package.json -Encoding utf8
+
+  npm.cmd install --offline --ignore-scripts --no-audit --no-fund --cache $cache $core $cli
+  if ($LASTEXITCODE) { throw 'Consumer install failed' }
+
+  $env:TYPEGLASS_RPC_URL = 'https://rpc.onyx.testnets.gno.land:443'
+  $realm = 'gno.land/r/g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0/taverntab'
+  & .\node_modules\.bin\typeglass.cmd --help
+  if ($LASTEXITCODE) { throw 'CLI help failed' }
+  & .\node_modules\.bin\typeglass.cmd generate --rpc $env:TYPEGLASS_RPC_URL --realm $realm --function GetTab --out src/tavern-tab.ts
+  if ($LASTEXITCODE) { throw 'CLI generation failed' }
+
+  @'
+import { OnyxClient } from "@typeglass/core";
+import { createClient, type Tab } from "./tavern-tab.js";
+
+export async function readTab(rpcUrl: string): Promise<Tab> {
+  const client = createClient(new OnyxClient(rpcUrl));
+  return await client.GetTab(1n);
+}
+'@ | Set-Content -LiteralPath src/smoke.ts -Encoding utf8
+
+  node $tsc --strict --target ES2024 --module NodeNext --rootDir src --outDir dist src/smoke.ts
+  if ($LASTEXITCODE) { throw 'Strict consumer compilation failed' }
+
+  @'
+import assert from "node:assert/strict";
+import { readTab } from "./dist/smoke.js";
+
+const rpc = process.env.TYPEGLASS_RPC_URL;
+const fetchOnyx = globalThis.fetch;
+const status = await fetchOnyx(new URL("/status", rpc), { signal: AbortSignal.timeout(20_000) });
+assert.equal(status.status, 200);
+assert.equal((await status.json()).result.node_info.network, "onyx-1");
+const commits = [];
+globalThis.fetch = async (url, init) => {
+  const response = await fetchOnyx(url, init);
+  if (JSON.parse(init.body).method === "abci_info") {
+    const { LastBlockHeight, LastBlockAppHash } = (await response.clone().json()).result.response;
+    commits.push([LastBlockHeight, LastBlockAppHash]);
+  }
+  return response;
+};
+let tab;
+for (let attempt = 1; attempt <= 3; attempt++) {
+  try {
+    tab = await readTab(rpc);
+    break;
+  } catch (error) {
+    if (error?.kind !== "unstable-height" || attempt === 3) throw error;
+    console.log("The app commit advanced during the read. Retrying.");
+  }
+}
+const owner = "g1sctzhncxenhypj6lhcfa7t9a9np94lj4ctl9w0";
+const bob = "g1s2m34xvdk5nngls3kxncr9vt52qdylwqcncqpw";
+assert.deepEqual(tab, {
+  ID: 1n, Name: "Gnome Tavern Demo", Owner: owner, Closed: true,
+  Members: [{ Addr: owner, Name: "" }, { Addr: bob, Name: "Bob" }],
+  Expenses: [{
+    ID: 1n, Payer: owner, Amount: 3000000n, Share: 1500000n, Remainder: 0n,
+    Desc: "Dinner at the Gnome Tavern", Participants: [owner, bob],
+  }],
+  Settled: [{ From: bob, To: owner, Amount: 1500000n }],
+  NextExpID: 2n,
+});
+assert.ok(commits.length >= 2);
+assert.deepEqual(commits.at(-2), commits.at(-1));
+console.log("chain=onyx-1 height=" + commits.at(-1)[0]);
+console.log("observedUtc=" + new Date().toISOString());
+console.dir(tab, { depth: null });
+'@ | node --input-type=module -
+  if ($LASTEXITCODE) { throw 'Live consumer read failed' }
+} finally {
+  Pop-Location
+}
+```
+
+The December 7, 2026 replay passed on `onyx-1` at committed height `1680299`.
+It returned tab `1n`, **Gnome Tavern Demo**, two members including Bob, an
+expense with amount `3000000n` and remainder `0n`, and a settlement of
+`1500000n`.
+
+### Historical reads
+
+The tested Onyx VM endpoints can return current data for a historical height.
+Structured reads operate at the application tip and accept a result only when
+the committed height and app hash match before and after traversal. The core
+retries if a commit advances and reports `unstable-height` if all attempts cross
+a commit. [Onyx height verification](docs/verification/onyx-second-realm.md#generated-client-at-a-stable-onyx-commit)

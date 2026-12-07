@@ -3,7 +3,10 @@
     "target": "ES2024",
     "module": "NodeNext",
     "strict": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@typeglass/core": ["./packages/core/src/index.ts"]
+    }
   },
   "include": ["packages/**/*.ts"],
   "exclude": ["**/dist", "**/node_modules"]

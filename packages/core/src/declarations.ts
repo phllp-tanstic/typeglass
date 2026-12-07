@@ -17,6 +17,17 @@ export interface TypeScriptDeclarations {
   readonly diagnostics: readonly DeclarationDiagnostic[];
 }
 
+export class ClientEmissionError extends OnyxError {
+  constructor(readonly diagnostics: readonly DeclarationDiagnostic[]) {
+    super(
+      "unsupported-type",
+      "Client generation requires int64 parameters and a supported result schema",
+      { cause: diagnostics },
+    );
+    this.name = "ClientEmissionError";
+  }
+}
+
 const primitives = [
   { code: "4", gno: "bool", ts: "boolean" },
   { code: "16", gno: "string", ts: "string" },
@@ -100,16 +111,24 @@ function emit(
     output === "client" ? ["rpc", "schema", "result", "expression"] : [],
   );
   const bindings: string[] = [];
-  const parameters = schema.signature.params.map(({ name }, index) => {
-    const binding = allocateName(name || "arg" + (index + 1), parameterNames);
-    bindings.push(binding);
-    const type = render(
-      params[index],
-      [schema.signature.name, "parameter", binding],
-      "",
-    );
-    return binding + ": " + type;
-  });
+  const parameters = schema.signature.params.map(
+    ({ name, type: gnoType }, index) => {
+      const binding = allocateName(name || "arg" + (index + 1), parameterNames);
+      bindings.push(binding);
+      const path = [schema.signature.name, "parameter", binding];
+      const type =
+        output === "client" && gnoType !== "int64"
+          ? unknown(
+              "unsupported-type",
+              path,
+              "Gno parameter type " +
+                gnoType +
+                " cannot be encoded; expected int64",
+            )
+          : render(params[index], path, "");
+      return binding + ": " + type;
+    },
+  );
   const result = render(root, [schema.signature.name, "result"], "");
   const signature = functionName + "(" + parameters.join(", ") + ")";
   if (output === "declarations") {
@@ -128,18 +147,7 @@ function emit(
         "Invalid Gno client function or package identity",
       );
     }
-    if (
-      schema.signature.params.some(({ type }) => type !== "int64") ||
-      diagnostics.length
-    ) {
-      throw new OnyxError(
-        "unsupported-type",
-        "Client generation requires int64 parameters and a supported result schema",
-        {
-          cause: diagnostics,
-        },
-      );
-    }
+    if (diagnostics.length) throw new ClientEmissionError(diagnostics);
     const target = quote(
       rootDefinition.packagePath + "." + schema.signature.name + "(",
     );

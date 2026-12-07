@@ -185,6 +185,12 @@ importers:
         specifier: 4.1.0
         version: 4.1.0(@types/node@24.10.1)(vite@8.4.1(@types/node@24.10.1))
 
+  packages/cli:
+    dependencies:
+      '@typeglass/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/core: {}
 
 packages:

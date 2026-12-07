@@ -10,6 +10,7 @@ export {
   type StructuredValue,
 } from "./structured.js";
 export {
+  ClientEmissionError,
   emitTypeScriptClient,
   emitTypeScriptDeclarations,
   type DeclarationDiagnostic,

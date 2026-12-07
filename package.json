@@ -8,10 +8,10 @@
   },
   "scripts": {
     "lint": "eslint packages --max-warnings=0 && pnpm run format:check",
-    "format:check": "prettier --check package.json tsconfig.json eslint.config.mjs pnpm-workspace.yaml .github/workflows/typescript.yml \"packages/**/*.{ts,json}\"",
+    "format:check": "prettier --check package.json tsconfig.json eslint.config.mjs vitest.config.mjs pnpm-workspace.yaml .github/workflows/typescript.yml \"packages/**/*.{ts,json}\"",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run",
-    "build": "pnpm --filter @typeglass/core run build"
+    "build": "pnpm --recursive run build"
   },
   "devDependencies": {
     "@types/node": "24.10.1",

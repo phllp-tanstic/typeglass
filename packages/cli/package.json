@@ -1,0 +1,21 @@
+{
+  "name": "@typeglass/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist/*.js"
+  ],
+  "bin": {
+    "typeglass": "./dist/bin.js"
+  },
+  "engines": {
+    "node": ">=24.16.0"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json"
+  },
+  "dependencies": {
+    "@typeglass/core": "workspace:*"
+  }
+}
