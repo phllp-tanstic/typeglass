@@ -30,6 +30,12 @@ field types linked by ID. [Replay named-type discovery on Onyx](docs/verificatio
 Pass the result to `emitTypeScriptDeclarations(schema)` to generate `.d.ts`
 source and diagnostics for unsupported types. [Generate and compile declarations from Onyx metadata](docs/verification/onyx-type-discovery.md#typescript-declaration-generation).
 
+## Interact with the Onyx catalog
+
+[Typeglass Interact](packages/interact/README.md) lists realms from the live
+catalog, discovers public functions, and shows publisher metadata from the
+manifest registry.
+
 ## Generate a client with the CLI
 
 `typeglass generate --rpc <url> --realm <path> --function <name> --out <file>`

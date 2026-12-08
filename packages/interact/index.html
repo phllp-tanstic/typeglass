@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#001e1a" />
+    <meta
+      name="description"
+      content="Explore live Gno realms, generate typed TypeScript clients, and read on-chain data in React with Typeglass."
+    />
+    <title>Typeglass — Build typed apps on Gno</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="wordmark" href="/" aria-label="Typeglass home"
+          ><span class="brand-mark" aria-hidden="true"></span>Typeglass</a
+        >
+        <nav aria-label="Main navigation">
+          <a class="nav-flow" href="#workflow">Workflow</a>
+          <a
+            href="https://github.com/phllp-tanstic/typeglass#generate-a-client-with-the-cli"
+            >Docs <span class="icon-out" aria-hidden="true"></span
+          ></a>
+          <a
+            class="nav-github"
+            href="https://github.com/phllp-tanstic/typeglass"
+            >GitHub <span class="icon-out" aria-hidden="true"></span
+          ></a>
+        </nav>
+        <a class="button button-small button-outline" href="/interact/"
+          >Open Interact <span class="icon-out" aria-hidden="true"></span
+        ></a>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-content shell">
+          <a class="network-link" href="/interact/"
+            ><span class="status-dot" aria-hidden="true"></span> Onyx testnet
+            <span class="icon-out" aria-hidden="true"></span
+          ></a>
+          <h1 id="hero-title">Build typed apps <em>on Gno.</em></h1>
+          <p>
+            Explore live Gno realms, generate TypeScript clients from public
+            functions, and bring on-chain reads into React.
+          </p>
+          <div class="actions">
+            <a class="button button-primary" href="/interact/"
+              >Explore live realms
+              <span class="icon-out" aria-hidden="true"></span
+            ></a>
+            <a
+              class="button button-outline"
+              href="https://github.com/phllp-tanstic/typeglass#generate-a-client-with-the-cli"
+              >Developer docs <span aria-hidden="true">→</span></a
+            >
+          </div>
+        </div>
+        <div class="optics shell" id="optics">
+          <div class="optical-art" aria-hidden="true">
+            <div class="optical-grid"></div>
+            <div class="beam beam-in"></div>
+            <div class="beam beam-out"></div>
+            <div class="beam beam-echo"></div>
+            <div class="prism-stage">
+              <div class="prism">
+                <div class="glass glass-back"></div>
+                <div class="glass glass-center"></div>
+                <div class="glass glass-front"><i></i><b></b></div>
+              </div>
+            </div>
+            <div class="optical-caption optical-source">
+              <span>INPUT</span><strong>Gno realm</strong>
+            </div>
+            <div class="optical-caption optical-output">
+              <span>OUTPUT</span><strong>Typed client</strong>
+            </div>
+          </div>
+          <button class="motion-toggle" type="button" id="motion-toggle" hidden>
+            Pause animation
+          </button>
+        </div>
+      </section>
+
+      <section
+        class="workflow shell"
+        id="workflow"
+        aria-labelledby="workflow-title"
+      >
+        <h2 id="workflow-title">From realm to React</h2>
+        <div class="workflow-grid">
+          <article>
+            <span class="feature-mark mark-inspect" aria-hidden="true"></span>
+            <h3>Inspect a live realm</h3>
+            <p>
+              See public functions, parameters, and return types on Onyx.
+              Published manifests add descriptions and risk flags alongside the
+              signatures.
+            </p>
+          </article>
+          <article>
+            <span class="feature-mark mark-generate" aria-hidden="true"
+              >{ }</span
+            >
+            <h3>Generate a TypeScript client</h3>
+            <p>
+              Turn supported Gno signatures into callable TypeScript bindings
+              with named types for supported structs.
+            </p>
+          </article>
+          <article>
+            <span class="feature-mark mark-react" aria-hidden="true">⌁</span>
+            <h3>Read it in React</h3>
+            <p>
+              Pass a generated binding to <code>useRealmRead</code> for typed
+              results, loading and error states, and manual refetching.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="proof shell" aria-labelledby="proof-title">
+        <div>
+          <h2 id="proof-title">Every digit survives the read.</h2>
+          <p>
+            The live verification realm returns a Gno <code>int64</code> beyond
+            JavaScript’s safe integer range. Typeglass decodes it as a
+            <code>bigint</code>, preserving the exact value.
+          </p>
+          <a
+            class="text-link"
+            href="https://github.com/phllp-tanstic/typeglass/blob/main/docs/verification/first-realm-onyx.md"
+            >See the verification notes
+            <span class="icon-out" aria-hidden="true"></span
+          ></a>
+        </div>
+        <div class="code-panel">
+          <div class="code-heading">
+            <span class="status-dot" aria-hidden="true"></span> PrecisionSample
+            on Onyx
+          </div>
+          <div class="code-line">
+            <span>Gno</span><code>9007199254740993</code>
+          </div>
+          <div class="code-line">
+            <span>TypeScript</span><code>9007199254740993<em>n</em></code>
+          </div>
+        </div>
+      </section>
+
+      <section class="closing shell" aria-labelledby="closing-title">
+        <h2 id="closing-title">Start with a live realm.</h2>
+        <p>Browse the catalog or look up a Gno realm by path.</p>
+        <a class="button button-primary" href="/interact/"
+          >Open Interact <span class="icon-out" aria-hidden="true"></span
+        ></a>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="shell footer-inner">
+        <a class="wordmark" href="/"
+          ><span class="brand-mark" aria-hidden="true"></span>Typeglass</a
+        >
+        <div>
+          <a href="https://github.com/phllp-tanstic/typeglass/blob/main/LICENSE"
+            >MIT license</a
+          ><a href="https://github.com/phllp-tanstic/typeglass"
+            >GitHub <span class="icon-out" aria-hidden="true"></span
+          ></a>
+        </div>
+      </div>
+    </footer>
+    <script type="module" src="/src/landing.ts"></script>
+  </body>
+</html>

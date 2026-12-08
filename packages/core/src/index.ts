@@ -81,6 +81,22 @@ export class OnyxClient {
     this.#timeoutMs = timeoutMs;
   }
 
+  /** Check the exact realm's package status on this client's RPC. */
+  async isRealmLive(realmPath: string): Promise<boolean> {
+    const payload = await this.#query("vm/qpkgmeta_json", realmPath);
+    if (
+      !isRecord(payload) ||
+      payload.path !== realmPath ||
+      typeof payload.status !== "string"
+    ) {
+      throw new OnyxError(
+        "invalid-response",
+        "Invalid package status response",
+      );
+    }
+    return payload.status === "live";
+  }
+
   /** Discover public function signatures for a realm. */
   async qfuncs(realmPath: string): Promise<readonly FunctionSignature[]> {
     const payload = await this.#query("vm/qfuncs", realmPath);
@@ -311,6 +327,7 @@ export class OnyxClient {
       | "vm/qfuncs"
       | "vm/qeval_json"
       | "vm/qdoc"
+      | "vm/qpkgmeta_json"
       | "vm/qtype_json"
       | "vm/qobject_json",
     input: string,

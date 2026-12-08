@@ -1,0 +1,204 @@
+.interact {
+  min-height: 100vh;
+  background: radial-gradient(
+    ellipse 85% 480px at 75% 0%,
+    #0b3730 0%,
+    transparent 100%
+  );
+}
+.network-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #b9ded4;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.explorer {
+  padding-block: 52px 64px;
+}
+.explorer-intro {
+  margin-bottom: 35px;
+}
+.explorer h1 {
+  font-size: clamp(42px, 7vw, 72px);
+  font-weight: 630;
+  letter-spacing: -0.07em;
+  line-height: 1.07;
+}
+.explorer-intro p {
+  color: var(--muted);
+  margin-top: 12px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.85fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0b2d27;
+  padding: clamp(15px, 2.5vw, 27px);
+}
+.panel h2 {
+  letter-spacing: -0.038em;
+  font-size: 25px;
+}
+#realm-form {
+  margin-top: 20px;
+}
+#realm-form label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 13px;
+  color: #b8d3cb;
+}
+.lookup-field {
+  display: flex;
+  gap: 7px;
+}
+input {
+  min-width: 0;
+  border: 1px solid #9be7d544;
+  background: #001e1a9c;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 9px;
+  font-size: 13px;
+}
+input::placeholder {
+  color: #90b7ae;
+}
+.lookup-field input {
+  flex: 1;
+}
+button {
+  cursor: pointer;
+}
+button:disabled,
+input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.status {
+  color: #b4cbc5;
+  font-size: 13px;
+  margin-top: 8px;
+}
+.status:empty {
+  display: none;
+}
+.realms,
+.functions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.realms {
+  margin-block: 17px 10px;
+}
+.realms li + li {
+  margin-top: 7px;
+}
+.realms button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: #a3f1db09;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 580;
+  overflow-wrap: anywhere;
+}
+.realms button:hover {
+  background: #a3f1db19;
+}
+.realms button[aria-pressed="true"] {
+  color: #b7f5df;
+  border-color: #7ee6ce66;
+  background: #74e3c622;
+}
+.realms li p {
+  padding: 6px 12px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#more {
+  margin-top: 6px;
+}
+.realm-header,
+.functions-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.realm-header h2 {
+  overflow-wrap: anywhere;
+}
+.path {
+  overflow-wrap: anywhere;
+  color: #a7cdc3;
+  font: 12px/1.6 var(--mono);
+  margin-top: 7px;
+}
+#manifest {
+  margin-top: 17px;
+  padding: 13px 15px;
+  background: #062720;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+#manifest p {
+  color: #bdd5ce;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#manifest p + p {
+  margin-top: 6px;
+}
+.functions-header {
+  margin-top: 23px;
+}
+.functions-header h3 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.functions-header input {
+  max-width: 49%;
+}
+.functions li {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #062720;
+}
+.functions code {
+  color: #a4ecd6;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.functions p {
+  color: #b4cbc5;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+}
+.functions .function-flags {
+  color: #f0d2a5;
+}
+@media (max-width: 730px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .explorer {
+    padding-top: 36px;
+  }
+}

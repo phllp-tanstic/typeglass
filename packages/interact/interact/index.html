@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#001e1a" />
+    <meta
+      name="description"
+      content="Inspect public functions and publisher metadata from live Gno realms on Onyx."
+    />
+    <title>Interact — Typeglass</title>
+  </head>
+  <body class="interact">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="wordmark" href="/" aria-label="Typeglass home"
+          ><span class="brand-mark" aria-hidden="true"></span>Typeglass</a
+        >
+        <nav aria-label="Main navigation">
+          <a class="nav-flow" href="/interact/" aria-current="page">Interact</a>
+          <a
+            href="https://github.com/phllp-tanstic/typeglass#generate-a-client-with-the-cli"
+            >Docs <span class="icon-out" aria-hidden="true"></span
+          ></a>
+          <a
+            class="nav-github"
+            href="https://github.com/phllp-tanstic/typeglass"
+            >GitHub <span class="icon-out" aria-hidden="true"></span
+          ></a>
+        </nav>
+        <span class="network-state"
+          ><span class="status-dot" aria-hidden="true"></span> Onyx
+          testnet</span
+        >
+      </div>
+    </header>
+    <main class="shell explorer" id="main">
+      <div class="explorer-intro">
+        <h1>Explore Gno realms</h1>
+        <p>Inspect public functions and publisher metadata on Onyx.</p>
+      </div>
+      <div class="workspace">
+        <aside class="panel catalog-panel" aria-labelledby="catalog-heading">
+          <h2 id="catalog-heading">Realm catalog</h2>
+          <form id="realm-form" novalidate>
+            <label for="realm-input">Find a realm by path</label>
+            <div class="lookup-field">
+              <input
+                id="realm-input"
+                type="text"
+                placeholder="gno.land/r/…"
+                maxlength="240"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+              <button
+                class="button button-small button-outline"
+                type="submit"
+                id="lookup-button"
+              >
+                Open
+              </button>
+            </div>
+            <p id="lookup-status" class="status" role="status"></p>
+          </form>
+          <ul id="realms" class="realms"></ul>
+          <p id="catalog-status" class="status" role="status"></p>
+          <button
+            class="button button-small button-outline"
+            id="more"
+            type="button"
+            hidden
+          >
+            Load more realms
+          </button>
+        </aside>
+        <section class="panel realm-panel" aria-labelledby="realm-heading">
+          <div class="realm-header">
+            <h2 id="realm-heading">Catalog realm</h2>
+            <button
+              class="button button-small button-outline"
+              id="copy-path"
+              type="button"
+              disabled
+            >
+              Copy path
+            </button>
+          </div>
+          <p id="realm-path" class="path"></p>
+          <p id="copy-status" class="status" role="status"></p>
+          <div id="manifest" aria-live="polite"></div>
+          <div class="functions-header">
+            <h3>Public functions</h3>
+            <input
+              id="function-filter"
+              type="search"
+              placeholder="Filter by name"
+              aria-label="Filter public functions"
+              disabled
+            />
+          </div>
+          <p id="functions-status" class="status" role="status"></p>
+          <ul id="functions" class="functions"></ul>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

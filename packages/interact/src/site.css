@@ -1,0 +1,237 @@
+:root {
+  color-scheme: dark;
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  color: #f1fbf8;
+  background: #001e1a;
+  font-synthesis: none;
+  --ink: #f1fbf8;
+  --muted: #a5c0ba;
+  --line: #9be7d52a;
+  --mint: #60d9c6;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  line-height: 1.5;
+  min-width: 300px;
+}
+button,
+input {
+  font: inherit;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a,
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 2px solid #8df4df;
+  outline-offset: 5px;
+}
+[hidden] {
+  display: none !important;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+code {
+  font-family: var(--mono);
+}
+.shell {
+  width: min(1120px, calc(100% - 64px));
+  margin-inline: auto;
+}
+.skip-link {
+  position: absolute;
+  z-index: 5;
+  padding: 12px;
+  top: 12px;
+  left: 12px;
+  transform: translateY(-150%);
+  color: #001e1a;
+  background: var(--mint);
+}
+.skip-link:focus {
+  transform: none;
+}
+.site-header {
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 1;
+}
+.header-inner {
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 21px;
+  font-weight: 670;
+  letter-spacing: -0.055em;
+}
+.brand-mark {
+  display: inline-block;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.brand-mark::before,
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 17px;
+  top: 4px;
+  border: 1px solid #85ead7;
+  border-radius: 3px;
+  transform: rotate(29deg) skewY(-6deg);
+  background: #80ead32a;
+}
+.brand-mark::before {
+  left: 3px;
+}
+.brand-mark::after {
+  left: 8px;
+  top: 1px;
+  background: #2a726980;
+}
+.site-header nav {
+  display: flex;
+  gap: clamp(18px, 3vw, 38px);
+  align-items: center;
+  margin-right: auto;
+  margin-left: 22px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.site-header nav a:hover,
+.site-footer a:hover {
+  color: var(--mint);
+}
+.button {
+  display: inline-flex;
+  min-height: 48px;
+  padding: 0 17px;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 610;
+  white-space: nowrap;
+}
+.button span {
+  font-size: 1.12em;
+}
+.button-small {
+  min-height: 42px;
+  padding-inline: 13px;
+  gap: 10px;
+}
+.button-primary {
+  background: var(--mint);
+  color: #00241d;
+}
+.button-primary:hover {
+  background: #9aefdf;
+}
+.button-outline {
+  border-color: #a5f2e044;
+  background: #b8fff00b;
+  color: var(--ink);
+}
+.button-outline:hover {
+  background: #b8fff023;
+  border-color: #a5f2e088;
+}
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #73e4bb;
+  box-shadow: 0 0 12px #60e6b594;
+}
+.site-footer {
+  border-top: 1px solid var(--line);
+}
+.footer-inner {
+  min-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.footer-inner > div {
+  display: flex;
+  gap: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .shell {
+    width: calc(100% - 36px);
+  }
+  .header-inner {
+    min-height: 64px;
+    gap: 12px;
+  }
+  .site-header nav {
+    margin: 0 0 0 auto;
+    gap: 12px;
+  }
+  .site-header .nav-flow,
+  .site-header .nav-github {
+    display: none;
+  }
+  .wordmark {
+    font-size: 19px;
+    gap: 7px;
+  }
+}
+@media (max-width: 365px) {
+  .site-header nav {
+    display: none;
+  }
+}
+
+.icon-out {
+  position: relative;
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-inline: 0.15em;
+  flex: none;
+  transform: rotate(45deg);
+}
+.icon-out::before {
+  content: "";
+  position: absolute;
+  inset: 0 15% auto;
+  aspect-ratio: 1;
+  border-top: 1px solid currentColor;
+  border-left: 1px solid currentColor;
+}
+.icon-out::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 45%;
+  border-left: 1px solid currentColor;
+}
