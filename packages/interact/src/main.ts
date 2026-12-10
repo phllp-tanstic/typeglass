@@ -11,6 +11,12 @@ import {
   readPage,
   type Manifest,
 } from "./catalog.js";
+import { renderTavernTabDemo, tavernTabRealm } from "./tavern-tab.js";
+import {
+  createTavernReader,
+  TavernRpcUnavailable,
+  type TavernRead,
+} from "./tavern-rpc.js";
 import "@fontsource-variable/inter";
 import "./site.css";
 import "./style.css";
@@ -18,6 +24,8 @@ import "./style.css";
 const precisionRealm =
   "gno.land/r/g1tr3r5x6xtq0k664z654z75f5ylwz94pluy3jn6/verification";
 const client = new OnyxClient(onyxRpc);
+const readTavern = createTavernReader(client);
+const readPrimary: TavernRead = (operation) => operation(client);
 const realms = document.querySelector<HTMLUListElement>("#realms")!;
 const catalogStatus =
   document.querySelector<HTMLParagraphElement>("#catalog-status")!;
@@ -128,6 +136,15 @@ function renderSignature(
   } else {
     item.append(code);
   }
+  if (
+    path === tavernTabRealm &&
+    name === "GetTab" &&
+    params.length === 1 &&
+    params[0].type === "int64" &&
+    results.length === 1
+  ) {
+    item.append(renderTavernTabDemo(readTavern));
+  }
   const description = manifest?.descriptions.find(
     (entry) => entry.target === name,
   );
@@ -182,9 +199,10 @@ async function selectRealm(
   manifestPanel.replaceChildren(element("p", "Checking registry…"));
   functionsStatus.textContent = "Loading public functions…";
 
+  const read = path === tavernTabRealm ? readTavern : readPrimary;
   const [metadata, signatures] = await Promise.allSettled([
-    readManifest(client, path),
-    client.qfuncs(path),
+    read((rpc) => readManifest(rpc, path)),
+    read((rpc) => rpc.qfuncs(path)),
   ]);
   if (request !== selection) return;
 
@@ -207,7 +225,10 @@ async function selectRealm(
       ? ""
       : "This realm has no public functions.";
   } else {
-    functionsStatus.textContent = "Public functions could not be loaded.";
+    functionsStatus.textContent =
+      signatures.reason instanceof TavernRpcUnavailable
+        ? `${signatures.reason.message} Select Tavern Tab to retry.`
+        : "Public functions could not be loaded.";
   }
 }
 
@@ -294,7 +315,8 @@ lookupForm.addEventListener("submit", async (event) => {
   lookupButton.disabled = true;
   const request = selection;
   try {
-    const live = await client.isRealmLive(path);
+    const read = path === tavernTabRealm ? readTavern : readPrimary;
+    const live = await read((rpc) => rpc.isRealmLive(path));
     if (realmInput.value.trim() !== path) return;
     if (!live) {
       lookupStatus.textContent = "This realm is not live on Onyx.";
@@ -340,8 +362,11 @@ functionFilter.addEventListener("input", () => {
 
 more.addEventListener("click", () => void loadPage());
 const catalogButton = addRealm("Catalog realm", catalog);
-if (new URLSearchParams(window.location.search).get("demo") === "precision") {
+const demo = new URLSearchParams(window.location.search).get("demo");
+if (demo === "precision") {
   addRealm("Precision verification", precisionRealm).click();
+} else if (demo === "tavern-tab") {
+  addRealm("Tavern Tab", tavernTabRealm).click();
 } else {
   catalogButton.click();
 }

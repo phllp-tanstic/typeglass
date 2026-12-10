@@ -208,6 +208,30 @@ input:disabled {
 .precision-read-status:not(:empty) {
   margin-top: 5px;
 }
+.tavern-demo {
+  margin-top: 10px;
+}
+.tavern-demo details {
+  margin-block: 10px;
+}
+.tavern-demo summary {
+  cursor: pointer;
+  color: #a4ecd6;
+  font-size: 14px;
+}
+.tavern-demo pre {
+  max-height: 24rem;
+  overflow: auto;
+  margin-block: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #a4ecd6;
+  font: 12px/1.55 var(--mono);
+}
+.tavern-demo [role="status"]:empty {
+  margin: 0;
+}
 @media (max-width: 730px) {
   .workspace {
     grid-template-columns: 1fr;

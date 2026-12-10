@@ -21,6 +21,9 @@ functions. The name filter narrows the displayed signatures. Named
 namespaces such as wugnot have no manifest in this address-based registry.
 
 The static build is in `packages/interact/dist`, with separate HTML entry
-points for the landing page and explorer. The browser sends read-only
-requests directly to the official Onyx RPC. The interface does not require a
-wallet or submit transactions.
+points for the landing page and explorer. The browser uses the official Onyx
+RPC by default. Tavern Tab retries a read-only operation once through Cumulo
+at `https://gno.rpc.testnet.cumulo.me/` after a connection failure, timeout,
+or HTTP 502, 503, or 504. A retry of a structured read starts a fresh commit
+check on the fallback endpoint. The interface does not require a wallet or
+submit transactions.
