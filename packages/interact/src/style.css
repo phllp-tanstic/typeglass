@@ -194,6 +194,20 @@ input:disabled {
 .functions .function-flags {
   color: #f0d2a5;
 }
+.precision-read {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.precision-read-status {
+  display: block;
+  color: #b4cbc5;
+  font-size: 13px;
+}
+.precision-read-status:not(:empty) {
+  margin-top: 5px;
+}
 @media (max-width: 730px) {
   .workspace {
     grid-template-columns: 1fr;

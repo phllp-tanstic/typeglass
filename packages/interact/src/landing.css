@@ -336,6 +336,11 @@
 .code-heading .status-dot {
   margin-right: 5px;
 }
+.precision-demo-link {
+  display: block;
+  padding: 13px 16px;
+  border-top: 1px solid var(--line);
+}
 .code-line {
   display: flex;
   align-items: baseline;

@@ -15,6 +15,8 @@ import "@fontsource-variable/inter";
 import "./site.css";
 import "./style.css";
 
+const precisionRealm =
+  "gno.land/r/g1tr3r5x6xtq0k664z654z75f5ylwz94pluy3jn6/verification";
 const client = new OnyxClient(onyxRpc);
 const realms = document.querySelector<HTMLUListElement>("#realms")!;
 const catalogStatus =
@@ -79,6 +81,7 @@ function showManifest(manifest: Manifest | null): void {
 }
 
 function renderSignature(
+  path: string,
   signature: FunctionSignature,
   manifest: Manifest | null,
 ): HTMLLIElement {
@@ -87,12 +90,44 @@ function renderSignature(
   const resultText = results.map(({ type }) => type).join(", ");
   const item = document.createElement("li");
   item.dataset.functionName = name.toLowerCase();
-  item.append(
-    element(
-      "code",
-      `${name}(${argumentsText})${resultText ? ` → ${resultText}` : ""}`,
-    ),
+  const code = element(
+    "code",
+    `${name}(${argumentsText})${resultText ? ` → ${resultText}` : ""}`,
   );
+  if (
+    path === precisionRealm &&
+    name === "PrecisionSample" &&
+    params.length === 0 &&
+    results.length === 1 &&
+    results[0].type === "int64"
+  ) {
+    const row = document.createElement("div");
+    row.className = "precision-read";
+    const button = element("button", "Run read");
+    button.className = "button button-small button-outline";
+    button.type = "button";
+    const status = document.createElement("output");
+    status.className = "precision-read-status";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = "Reading from Onyx…";
+      try {
+        const value = await client.qevalScalar(
+          `${precisionRealm}.PrecisionSample()`,
+          "int64",
+        );
+        status.replaceChildren(element("code", `${value}n (bigint)`));
+      } catch {
+        status.textContent = "The read failed. Try again.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+    row.append(code, button);
+    item.append(row, status);
+  } else {
+    item.append(code);
+  }
   const description = manifest?.descriptions.find(
     (entry) => entry.target === name,
   );
@@ -164,7 +199,7 @@ async function selectRealm(
     const manifest = metadata.status === "fulfilled" ? metadata.value : null;
     functions.replaceChildren(
       ...signatures.value.map((signature) =>
-        renderSignature(signature, manifest),
+        renderSignature(path, signature, manifest),
       ),
     );
     functionFilter.disabled = signatures.value.length === 0;
@@ -305,5 +340,9 @@ functionFilter.addEventListener("input", () => {
 
 more.addEventListener("click", () => void loadPage());
 const catalogButton = addRealm("Catalog realm", catalog);
-void selectRealm("Catalog realm", catalog, catalogButton);
+if (new URLSearchParams(window.location.search).get("demo") === "precision") {
+  addRealm("Precision verification", precisionRealm).click();
+} else {
+  catalogButton.click();
+}
 void loadPage();
